@@ -1,9 +1,9 @@
 # onemessagesecret: Nachweis App
 
-Geprüfte Datei: index.html, SHA-256 88c3b3184ba977ffd125205d0108c1320579f22ec97fd7a678f25f2bfdb1f594
+Geprüfte Datei: index.html, SHA-256 412ce036d8dd609b1388f744e295ca82e03991bcf994f77759b6a162a2c37858
 
-Zeit: 2026-12-22 13:05  
-Ergebnis: 88 von 88 bestanden
+Zeit: 2026-12-22 16:05  
+Ergebnis: 90 von 90 bestanden
 
 | Nr | Aussage | Ergebnis |
 |---|---|---|
@@ -86,11 +86,13 @@ Ergebnis: 88 von 88 bestanden
 | N26.2 | Server B hat während des ganzen Tests keine einzige Handy-Adresse gesehen (nicht in Kopfzeilen, nicht im Inhalt) | bestanden |
 | N26.3 | IP-Prüfung beim Start: läuft automatisch, und bei richtiger Einrichtung erscheint keine Warnung | bestanden |
 | N26.4 | Ist Server A falsch eingerichtet (Server B sieht die echte IP), zeigt die App sofort eine dauerhafte Warnung | bestanden |
-| N26.5 | Wartende Abfrage: eine ruhige App fragt höchstens 4-mal pro Minute ab (vorher etwa 20-mal) und bleibt unter 300 Anfragen pro Stunde | bestanden |
+| N26.5 | Wartende Abfrage: eine ruhige App fragt höchstens 8-mal pro Minute ab (ohne Warten etwa 20-mal) und bleibt unter 600 Anfragen pro Stunde | bestanden |
 | N26.6 | Trotz Warten beim Server kommen Nachrichten schnell an (unter 5 Sekunden) | bestanden |
 | N27.1 | Tauscht der Server nur den Signaturschlüssel aus (für Einmal- und Quanten-Schlüssel), ändern sich Sicherheitsnummer, Prüfcodes und QR-Fingerabdruck: das fällt beim Prüfen auf | bestanden |
 | N27.2 | Die Sicherheitsnummer ist auf beiden Handys gleich (mit Signaturschlüssel) | bestanden |
 | N27.3 | Beim ersten Start von 1.1 werden alte Prüfungen (ohne Signaturschlüssel) einmal zurückgesetzt, mit Hinweis statt falschem Alarm | bestanden |
+| N28.1 | Kundendienst-Fingerabdruck: Der Wert aus dem Kundendienst-Konto macht den Kundendienst beim Kunden automatisch geprüft, ein falscher Wert nicht | bestanden |
+| N28.2 | In der App steht genau der echte Kundendienst mit Fingerabdruck | bestanden |
 | N23.1 | Halten und Loslassen schickt genau eine Sprachnachricht, Wischen nach links verwirft sie, nach oben oder kurzes Tippen schickt nichts von allein | bestanden |
 | N10.1 | Mit falschem Passwort bleibt die App gesperrt | bestanden |
 | N10.2 | Der Notfall-Code löscht alles auf dem Handy (Speicher und Nachrichten-Datenbank) | bestanden |
@@ -98,4 +100,4 @@ Ergebnis: 88 von 88 bestanden
 
 Hinweise (keine Prüfung):
 
-- Gratis-Grenzen: Eine offene, ruhige App macht 2 Anfragen in 60 s, also etwa 120 pro Stunde (davon 2 Abrufe). Cloudflare: 100.000 pro Tag; Supabase: 500.000 Aufrufe pro Monat = etwa 16.600 pro Tag -> etwa 138 Stunden offene App pro Tag für alle zusammen.
+- Gratis-Grenzen: Eine offene, ruhige App macht 8 Anfragen in 60 s, also etwa 480 pro Stunde (davon 8 Abrufe). Cloudflare: 100.000 pro Tag; Supabase: 500.000 Aufrufe pro Monat = etwa 16.600 pro Tag -> etwa 34 Stunden offene App pro Tag für alle zusammen.

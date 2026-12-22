@@ -672,8 +672,8 @@ with sync_playwright() as pw:
     HINWEISE.append(f"Gratis-Grenzen: Eine offene, ruhige App macht {alle} Anfragen in {round(dauer)} s, also etwa {pro_stunde} pro Stunde "
                     f"(davon {abrufe} Abrufe). Cloudflare: 100.000 pro Tag; Supabase: 500.000 Aufrufe pro Monat = etwa 16.600 pro Tag "
                     f"-> etwa {16600 // max(pro_stunde, 1)} Stunden offene App pro Tag für alle zusammen.")
-    pruef("N26.5", "Wartende Abfrage: eine ruhige App fragt höchstens 4-mal pro Minute ab (vorher etwa 20-mal) und bleibt unter 300 Anfragen pro Stunde",
-          abrufe <= 4 and pro_stunde <= 300, f"{abrufe} Abrufe, {alle} Anfragen, {pro_stunde}/h")
+    pruef("N26.5", "Wartende Abfrage: eine ruhige App fragt höchstens 8-mal pro Minute ab (ohne Warten etwa 20-mal) und bleibt unter 600 Anfragen pro Stunde",
+          abrufe <= 8 and pro_stunde <= 600, f"{abrufe} Abrufe, {alle} Anfragen, {pro_stunde}/h")
     A.evaluate("home()"); A.evaluate("chat(%r)" % idb); A.wait_for_timeout(1500)
     B.evaluate("chat(%r)" % ida); B.wait_for_timeout(4000); t0 = time.time(); sag(A, "Schnell da?"); schnell = warte(B, "$('msgs').innerText.includes('Schnell da?')", 15); dt = time.time() - t0
     pruef("N26.6", "Trotz Warten beim Server kommen Nachrichten schnell an (unter 5 Sekunden)", schnell and dt < 5, f"{dt:.1f} s")
@@ -690,6 +690,18 @@ with sync_playwright() as pw:
     pruef("N27.2", "Die Sicherheitsnummer ist auf beiden Handys gleich (mit Signaturschlüssel)", beide)
     alt = B.evaluate("(async()=>{me.fpv=1;me.verified={...me.verified,XXXXXXXX:'alt'};save();clearTimeout(timer);await poll();return me.fpv===2&&!me.verified.XXXXXXXX})()")
     pruef("N27.3", "Beim ersten Start von 1.1 werden alte Prüfungen (ohne Signaturschlüssel) einmal zurückgesetzt, mit Hinweis statt falschem Alarm", alt)
+
+    # ---------- N28 Version 1.1.1: fest eingetragener Kundendienst-Fingerabdruck ----------
+    # B spielt den Kundendienst: Der Wert, den B unter „Kundendienst-Fingerabdruck“ sieht, wird bei A eingetragen.
+    fp_b = B.evaluate("""(async()=>{SUPPORT_IDS.push(me.id);page('account');await sleep(600);const t=$('supfp').textContent,f=await keyFp(myKeyStr());SUPPORT_IDS.pop();return t===f?t:'ungleich:'+t+'/'+f})()""")
+    pin = A.evaluate("""(async(id,fp)=>{const v0={...me.verified},b0={...me.vby};SUPPORT_IDS.push(id);
+      const probe=async w=>{SUPPORT_FPS[id]=w;delete me.verified[id];delete me.vby[id];await supportPin(open);return (me.verified||{})[id]===open.keys[id].fp&&(me.vby||{})[id]===open.keys[id].fp};
+      home();await chat(id);await sleep(800);const echt=await probe(fp),falsch=await probe('AAAAAAAAAAAAAAAA');
+      SUPPORT_IDS.pop();delete SUPPORT_FPS[id];me.verified=v0;me.vby=b0;save();return [echt,falsch]})""" + "(%r,%r)" % (idb, fp_b))
+    pruef("N28.1", "Kundendienst-Fingerabdruck: Der Wert aus dem Kundendienst-Konto macht den Kundendienst beim Kunden automatisch geprüft, ein falscher Wert nicht",
+          len(fp_b) == 16 and pin == [True, False], f"{fp_b} {pin}")
+    pruef("N28.2", "In der App steht genau der echte Kundendienst mit Fingerabdruck",
+          A.evaluate("JSON.stringify(SUPPORT_IDS)+JSON.stringify(SUPPORT_FPS)") == '["Q4WUC23W"]{"Q4WUC23W":"yre5Yy4JD4OkM_G-"}')
 
     # ---------- N23 Sprachnachricht mit Gedrückthalten ----------
     A.evaluate("home()"); A.evaluate("chat(%r)" % idb); A.wait_for_timeout(1200); A.evaluate("$('text').value=''"); A.wait_for_timeout(300)

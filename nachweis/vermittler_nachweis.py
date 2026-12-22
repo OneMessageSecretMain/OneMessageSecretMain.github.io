@@ -73,7 +73,7 @@ try:
     req, _ = umschlag.schliessen(ST.pub, {"f": "get_key", "a": {"p_id": A}})
     s1, _, _ = post(ST.GATEWAY, req, {"x-om-class": "read"})
     s2, _, _ = post(ST.GATEWAY, req, {"x-om-class": "read", "x-om-relay": "falsch" * 10})
-    s3, _, _ = post(ST.GATEWAY, req, {"x-om-class": "read", "x-om-relay": ST.relay_secret[:-1] + "0"})
+    s3, _, _ = post(ST.GATEWAY, req, {"x-om-class": "read", "x-om-relay": ST.relay_secret[:-1] + ("1" if ST.relay_secret[-1] == "0" else "0")})
     pruef("V3.1", "Direkt an Server B ohne Server A: abgewiesen (ohne Geheimnis, falsches, fast richtiges)", (s1, s2, s3) == (403, 403, 403), (s1, s2, s3))
     n0 = len(testserver.LOG)
     s, o, _, _ = ruf("get_key", {"p_id": A}, roh=lambda r: r[:-20] + bytes([r[-20] ^ 1]) + r[-19:])

@@ -1,4 +1,4 @@
-# Nachweise für One Message Secret (Version 1.1)
+# Nachweise für One Message Secret (Version 1.1.1)
 
 Dieser Ordner belegt, was One Message Secret über seine Sicherheit sagt. Jede Aussage hat einen Test,
 den du selbst laufen lassen kannst. Die Tests stammen vom Entwickler; eine unabhängige Prüfung
@@ -18,13 +18,22 @@ Oblivious HTTP (RFC 9458) mit HPKE (RFC 9180):
 Grenzen gegen Missbrauch: Server A zählt pro Adresse im Arbeitsspeicher. Für Anmeldung, neue IDs, Schlüssel-Abruf
 und PIN gibt er Server B einen stündlich wechselnden Prüfwert mit, aus dem sich die IP nicht berechnen lässt.
 Umschläge abgeben und Lesen bekommen keinen Prüfwert, damit Server B Absender nicht gruppieren kann.
-Damit die App beim Abrufen nicht ständig fragen muss (Gratis-Grenzen), wartet Server B bis zu 25 Sekunden auf neue Post.
+Damit die App beim Abrufen nicht ständig fragen muss (Gratis-Grenzen), wartet Server B bis zu 8 Sekunden auf neue Post (länger bricht Supabase die Anfrage ab).
 Die App prüft bei jedem Start selbst, ob Server B ihre IP sieht, und warnt sonst dauerhaft.
+
+## Neu in Version 1.1.1: Nachbauen
+
+Jeder kann die veröffentlichte `index.html` selbst aus dem Quellcode bauen und vergleichen (siehe Abschnitt 6).
+Außerdem: Der Kundendienst ist mit seinem Fingerabdruck fest in der App eingetragen (N28), die Seite
+„Was der Server sieht“ ist auf dem Stand von Server A und B, und ohne WebAssembly (iPhone-Blockierungsmodus)
+erklärt die App, warum sie nicht startet, statt mit einer Fehlermeldung abzubrechen.
 
 ## Inhalt
 
 | Datei | Was sie belegt |
 |---|---|
+| `nachbauen.sh` | Baut die App aus dem Quellcode nach und vergleicht mit der veröffentlichten `index.html` („GLEICH“) |
+| `basis-1.25.html`, `build_app.py`, `build_app11.py`, `build_app111.py`, `hpke.js`, `gateway_oeffentlich.json` | Quellcode und Bau-Skripte dafür (nur Python, keine Pakete) |
 | `pruefsummen.md` | Prüfsumme (SHA-256) jeder veröffentlichten Version zum Vergleichen |
 | `signatur_pruefen.py` | Ob `index.html` wirklich vom Entwickler unterschrieben ist |
 | `schema.sql` | Der komplette Server: alle Tabellen, Funktionen und Rechte, ohne Daten |
@@ -36,7 +45,7 @@ Die App prüft bei jedem Start selbst, ob Server B ihre IP sieht, und warnt sons
 | `testserver.py`, `vermittler_lokal.mjs`, `umschlag.py` | Lokaler Nachbau von Server A und B für die Prüfungen; `umschlag.py` ist eine unabhängige Gegenseite mit pyhpke |
 | `kontrolle_echter_server.sql` | Abgleich: läuft auf dem echten Server genau dieser Code? |
 | `notify.ts` | Die Funktion für Benachrichtigungen (ohne Inhalt, ohne Absender) |
-| `app_nachweis.py` | Prüfungen an der echten App über den echten Server A und B gegen den echten Server-Code (N1 bis N27) |
+| `app_nachweis.py` | Prüfungen an der echten App über den echten Server A und B gegen den echten Server-Code (N1 bis N28) |
 | `gleichzeitig_nachweis.py` | 8 Prüfungen: Die Grenzen am Server halten auch bei vielen gleichzeitigen Anfragen, auch die Gesamtgrenze über alle Briefkästen (G1 bis G8) |
 | `update_nachweis.py` | 13 Prüfungen am Update-Schutz (U1 bis U13) und seine bekannte Lücke (Austausch von `sw.js`) |
 | `bericht_*.md`, `bericht_server.txt`, `bericht_gleichzeitig.txt` | Ergebnisse des letzten Laufs |
@@ -129,13 +138,24 @@ eine Nachricht schicken (N2). Tauscht der Server Schlüssel aus, fällt das bei 
 Kein Nachrichtentext im Netz oder auf dem Server, Umschläge mit vier festen Größen: Texte bis 500 Buchstaben sehen von außen gleich groß aus, bei längeren erkennt der Server die nächste Größe, nicht den Inhalt (N4). Ein bekannter
 Schlüssel wird nie ersetzt (N5). Selbstlöschen und Einmal-Fotos (N6). Nichts Lesbares auf dem
 Handy außer dem Nötigsten, auch nicht, mit wem man schreibt (N7). Einmal-Code-Anmeldung (N8). Keine Verbindung zu fremden
-Adressen (N9). Wichtige Änderungen fragen nach und bestätigen (N19). Sicherung der ID: ohne Code und Passwort wertlos, enthält keine Chats, meldet das alte Handy ab und geht nur einmal (N20). Englisch ändert keine Nachrichten (N21). Face ID und Fingerabdruck öffnen nur nach echter Prüfung durch das Gerät, das Passwort bleibt gültig (N22). Gedrückt gehaltene Aufnahmen werden nie ungewollt geschickt (N23). Server A bekommt nur verschlüsselte, gepolsterte Bytes, Server B nie eine Handy-Adresse, die IP-Prüfung warnt bei falscher Einrichtung, die wartende Abfrage spart Anfragen und Nachrichten kommen trotzdem schnell an (N26). Der Signaturschlüssel eines Kontakts (prüft Einmal- und Quanten-Schlüssel) steckt in Sicherheitsnummer, Prüfcodes und QR-Code: tauscht der Server ihn aus, fällt es beim Prüfen auf (N27). Notfall-Code löscht alles (N10). Fremde mit veränderter App können niemanden in Gruppen stecken, sich nicht „Kundendienst“ nennen und nicht sehen, wann ihre Nachricht geöffnet wurde; Einladungs- und Prüf-Links gehen nur nach Rückfrage (N11). Bearbeiten nur durch den Absender und nur 15 Minuten lang, erneut Gesendetes kommt nie doppelt an, Links öffnen erst nach Rückfrage, Entwürfe bleiben in ihrem Chat (N12). Stumm auf Zeit, Archiv, Merken und mehrere Fotos (N13). Kontakt-Profil, Vorschau und Fotos ansehen (N14). Videos kommen vollständig an, ohne Ort und Gerät aus dem Original (N15). „Schreibt gerade“ nur, wenn beide es wollen (N16). Umfragen und Gruppen-Admins (N17). Angriffe eines Kontakts oder Servers mit veränderter Software: eingeschleuster Code, gefälschte Uhrzeit, Bild-Bomben, falsche Antworten (N18). Update-Schutz gegen veränderte, fremd
+Adressen (N9). Wichtige Änderungen fragen nach und bestätigen (N19). Sicherung der ID: ohne Code und Passwort wertlos, enthält keine Chats, meldet das alte Handy ab und geht nur einmal (N20). Englisch ändert keine Nachrichten (N21). Face ID und Fingerabdruck öffnen nur nach echter Prüfung durch das Gerät, das Passwort bleibt gültig (N22). Gedrückt gehaltene Aufnahmen werden nie ungewollt geschickt (N23). Server A bekommt nur verschlüsselte, gepolsterte Bytes, Server B nie eine Handy-Adresse, die IP-Prüfung warnt bei falscher Einrichtung, die wartende Abfrage spart Anfragen und Nachrichten kommen trotzdem schnell an (N26). Der Signaturschlüssel eines Kontakts (prüft Einmal- und Quanten-Schlüssel) steckt in Sicherheitsnummer, Prüfcodes und QR-Code: tauscht der Server ihn aus, fällt es beim Prüfen auf (N27). Der fest eingetragene Kundendienst-Fingerabdruck macht nur den echten Kundendienst geprüft (N28). Notfall-Code löscht alles (N10). Fremde mit veränderter App können niemanden in Gruppen stecken, sich nicht „Kundendienst“ nennen und nicht sehen, wann ihre Nachricht geöffnet wurde; Einladungs- und Prüf-Links gehen nur nach Rückfrage (N11). Bearbeiten nur durch den Absender und nur 15 Minuten lang, erneut Gesendetes kommt nie doppelt an, Links öffnen erst nach Rückfrage, Entwürfe bleiben in ihrem Chat (N12). Stumm auf Zeit, Archiv, Merken und mehrere Fotos (N13). Kontakt-Profil, Vorschau und Fotos ansehen (N14). Videos kommen vollständig an, ohne Ort und Gerät aus dem Original (N15). „Schreibt gerade“ nur, wenn beide es wollen (N16). Umfragen und Gruppen-Admins (N17). Angriffe eines Kontakts oder Servers mit veränderter Software: eingeschleuster Code, gefälschte Uhrzeit, Bild-Bomben, falsche Antworten (N18). Update-Schutz gegen veränderte, fremd
 unterschriebene, unsignierte und ältere Versionen (U1 bis U6), auch auf einem neuen Gerät oder nach gelöschtem Speicher: dann Sperrseite statt App (U7 bis U9). Große Warnung, wenn `sw.js` ausgetauscht wird (U10). Nebenseiten wie `datenschutz.html` dürfen keine Skripte ausführen, und die gespeicherte App wird bei jedem Start mit der Unterschrift geprüft (U11 bis U13).
 
 ## 5. Für den Betreiber: echten Server abgleichen
 
 `kontrolle_echter_server.sql` im Supabase SQL Editor ausführen. Die Abfrage ändert nichts.
 Erwartet: „alles gleich“ und bei beiden Schutz-Zeilen „ja“.
+
+## 6. Nachbauen
+
+```
+bash nachbauen.sh
+```
+
+Baut aus `basis-1.25.html` (One Message 1.25, Prüfsumme `aaa37b09…`, die letzte veröffentlichte Version vor
+dem Neustart als One Message Secret) mit den drei Bau-Skripten die App und vergleicht Byte für Byte mit der
+`index.html` im Hauptordner. Erwartet: „GLEICH“. Alle Bauwerte stehen oben im Skript und sind öffentlich.
+Grenze: Der Nachbau beginnt bei 1.25; wie 1.25 aus älteren Versionen entstand, belegt er nicht.
 
 ## Für den Entwickler: sw.js ändern
 
@@ -147,6 +167,8 @@ erst danach die neue `sw.js` hochladen.
 
 - Keine unabhängige Prüfung von One Message Secret: alle Tests stammen vom Entwickler.
 - Die Server-Tests laufen auf einer Kopie aus `schema.sql`. Ob der echte Server genau diesen Code ausführt, zeigt nur `kontrolle_echter_server.sql`.
+- Ob bei Cloudflare und Supabase genau `vermittler.js`, `gateway.ts` und `notify.ts` laufen, kann von außen niemand prüfen, nur der Betreiber mit seinem Login. Die App prüft aber bei jedem Start, dass Server B ihre IP nicht sieht, und Server A bekommt nur verschlüsselte Bytes (N26).
+- Im Blockierungsmodus des iPhones läuft die Web-App nicht (kein WebAssembly). Sie sagt das, mehr kann sie nicht tun.
 - Metadaten: Der Server sieht, an welchen Empfänger-Code wann ein Umschlag welcher Größenstufe geht. Seit Version 1.1 sieht Server B keine IP-Adresse mehr, Server A sieht sie, aber keinen Inhalt. Beide betreibt derzeit derselbe Betreiber: Gegen den Betreiber selbst schützt die Trennung nur, solange er die Protokolle beider Seiten nicht zusammenführt; gegen Angreifer, Datenlecks und Anfragen an nur einen Anbieter schützt sie. Wer beide Seiten gleichzeitig beobachtet, kann über die Uhrzeit raten (kleine zufällige Verzögerung und Tarn-Nachrichten erschweren das). Was Cloudflare und Supabase selbst protokollieren, lässt sich hier nicht belegen. Beim Öffnen lädt das Handy die App von GitHub; GitHub sieht also, dass eine IP die App nutzt, aber keine ID. Benachrichtigungen laufen über Apple und Google, ohne Inhalt und Absender.
 - Ein entsperrtes Handy, Schadsoftware oder Browser-Erweiterungen können mitlesen. Bildschirmfotos lassen sich nicht verhindern, auch nicht bei Einmal-Fotos.
 - Die App liegt direkt unter `onemessagesecretmain.github.io` (eigenes Konto, nur dieses eine Repository). Damit laufen alle Seiten dieser Adresse durch den Update-Schutz; Nebenseiten bekommen keine Skripte. Wer das GitHub-Konto übernimmt, kann aber `sw.js` selbst austauschen (siehe unten).

@@ -27,7 +27,7 @@ def neuer_schluessel():
 
 class Stapel:
     def __init__(self, dbname, schema, pg_port=8781, gw_port=8782, relay_port=8783, app_origin="http://localhost:8799",
-                 wait_ms=25000, step_ms=1500, vault=True):
+                 wait_ms=8000, step_ms=1500, vault=True):
         self.dbname, self.pg_port, self.gw_port, self.relay_port = dbname, pg_port, gw_port, relay_port
         self.priv = neuer_schluessel(); self.pub = {k: self.priv[k] for k in ("v", "kid", "x")}
         self.relay_secret, self.tag_secret, self.gw_secret = secrets.token_hex(32), secrets.token_hex(32), secrets.token_hex(32)

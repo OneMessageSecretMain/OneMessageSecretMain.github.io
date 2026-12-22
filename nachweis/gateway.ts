@@ -107,7 +107,7 @@ const ENV = (k: string) => (globalThis as any).Deno?.env.get(k) ?? "";
 const URL_DB = ENV("SUPABASE_URL");
 const PUB = ENV("OMS_APIKEY") || (() => { try { return JSON.parse(ENV("SUPABASE_PUBLISHABLE_KEYS") || "{}").default || "" } catch { return "" } })() || ENV("SUPABASE_ANON_KEY");
 const RELAY_SECRET = ENV("OMS_RELAY_SECRET"), GW_SECRET = ENV("OMS_GW_SECRET");
-const WAIT_MS = Number(ENV("OMS_WAIT_MS") || 25000), STEP_MS = Number(ENV("OMS_STEP_MS") || 1500);
+const WAIT_MS = Number(ENV("OMS_WAIT_MS") || 8000), STEP_MS = Number(ENV("OMS_STEP_MS") || 1500);
 const te = new TextEncoder(), td = new TextDecoder();
 
 // Welche Funktionen die App über den Eingang aufrufen darf, und zu welcher Gruppe sie gehören.

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Nachbau der App: zeigt, dass die veröffentlichte index.html genau aus diesem Quellcode entsteht.
+# Braucht nur bash und python3 (keine Pakete). Aufruf im Ordner nachweis/:  bash nachbauen.sh
+# Ergebnis: "GLEICH" heißt, die index.html im Hauptordner ist Byte für Byte der Nachbau.
+set -euo pipefail
+cd "$(dirname "$0")"
+# ---- Bauwerte von Version 1.1.1 (alle öffentlich) ----
+VERSION=1.1.1
+BUILD=4
+SUPPORT="Q4WUC23W"
+SUPPORT_FP='{"Q4WUC23W":"yre5Yy4JD4OkM_G-"}'
+SUPABASE="https://tcvqeylxzttjqephqgho.supabase.co"
+PUBKEY="sb_publishable_Iwxh_d3XHM15qehFKvFm0Q_D1qQdNoS"
+KONTO="OneMessageSecretMain"
+VERMITTLER="https://oms-a.onemessagesecret.workers.dev"
+# --------------------------------------------------------
+echo "Basis (One Message 1.25):  $(sha256sum basis-1.25.html | cut -c1-64)"
+echo "  erwartet:                aaa37b099ae9a271798a30660fdeda7e10d6ec7ac3d7af0580c13adb68fcbdd8"
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+mkdir -p "$T/a"
+OMS_SUPPORT="$SUPPORT" OMS_SUPPORT_FP="$SUPPORT_FP" OMS_VERSION="$VERSION" OMS_BUILD="$BUILD" \
+  python3 -I build_app.py basis-1.25.html ../sw.js "$T/a" "$SUPABASE" "$PUBKEY" "$KONTO" >/dev/null
+python3 -I build_app11.py "$T/a/index.html" hpke.js "$T/b.html" "$VERMITTLER" gateway_oeffentlich.json >/dev/null
+python3 -I build_app111.py "$T/b.html" "$T/index.html" >/dev/null
+A=$(sha256sum "$T/index.html" | cut -c1-64); B=$(sha256sum ../index.html | cut -c1-64)
+echo "Nachbau index.html:        $A"
+echo "Veröffentlichte index.html: $B"
+if [ "$A" = "$B" ]; then echo "GLEICH: Die App entsteht genau aus diesem Quellcode."; else echo "ANDERS: Nachbau und veröffentlichte Datei unterscheiden sich!"; exit 1; fi
+echo "sw.js:                     $(sha256sum ../sw.js | cut -c1-64)"
+echo "  (muss in pruefsummen.md und in SW_OK der App stehen)"

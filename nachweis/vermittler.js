@@ -26,13 +26,48 @@ async function hmac(key, text) {
   return hex(await crypto.subtle.sign("HMAC", k, te.encode(text)));
 }
 
+const DEUTUNG = {
+  400: "RICHTIG: Server B antwortet, Geheimnis und Schlüssel passen",
+  401: "FEHLER: Bei Supabase ist die JWT-Überprüfung der Funktion noch AN",
+  403: "FEHLER: OMS_RELAY_SECRET ist bei Cloudflare und Supabase nicht gleich",
+  404: "FEHLER: OMS_GATEWAY_URL stimmt nicht (Funktion unter dieser Adresse nicht gefunden)",
+  500: "FEHLER: OMS_GATEWAY_KEY bei Supabase fehlt oder ist falsch eingefügt",
+};
+async function pruefen(req, env, cors) {
+  const zeilen = ["onemessagesecret - Prüfung Server A -> Server B", ""];
+  const ip = req.headers.get("cf-connecting-ip") || "";
+  const jetzt = Math.floor(Date.now() / 60000);
+  if (jetzt !== minute || zaehler.size > 20000) { minute = jetzt; zaehler = new Map() }
+  const zk = "pruefen|" + (await hmac(env.OMS_TAG_SECRET || "-", jetzt + "|" + ip)).slice(0, 32);
+  const n = (zaehler.get(zk) || 0) + 1; zaehler.set(zk, n);
+  if (n > 5) return new Response("Bitte eine Minute warten.", { status: 429, headers: cors });
+  for (const k of ["OMS_GATEWAY_URL", "OMS_APP_ORIGIN", "OMS_RELAY_SECRET", "OMS_TAG_SECRET"]) zeilen.push(k + ": " + (env[k] ? "vorhanden" : "FEHLT"));
+  const url = String(env.OMS_GATEWAY_URL || "");
+  zeilen.push("OMS_GATEWAY_URL beginnt mit https:// : " + (url.startsWith("https://") ? "ja" : "NEIN"));
+  zeilen.push("OMS_APP_ORIGIN ohne / am Ende: " + (env.OMS_APP_ORIGIN && !String(env.OMS_APP_ORIGIN).endsWith("/") ? "ja" : "NEIN"));
+  zeilen.push("");
+  for (const [name, extra] of [["Weg wie in der App (Adressen überschrieben)", { "cf-connecting-ip": "0.0.0.0", "x-real-ip": "0.0.0.0", "x-forwarded-for": "0.0.0.0" }], ["Vergleich ohne Überschreiben", {}]]) {
+    try {
+      const r = await fetch(url, { method: "POST", body: new Uint8Array(8), headers: { "content-type": "application/octet-stream", "x-om-relay": env.OMS_RELAY_SECRET || "", "x-om-class": "read", "x-om-tag": "", ...extra } });
+      const t = (await r.text()).slice(0, 160).replace(/\s+/g, " ");
+      zeilen.push(name + ": Status " + r.status + " - " + (DEUTUNG[r.status] || "Unerwartet, bitte Claude schicken") + (t ? " | " + t : ""));
+    } catch (e) {
+      zeilen.push(name + ": NICHT ERREICHBAR - " + String((e && e.message) || e).slice(0, 200));
+    }
+  }
+  return new Response(zeilen.join("\n") + "\n", { status: 200, headers: { ...cors, "content-type": "text/plain; charset=utf-8" } });
+}
+
 export default {
   async fetch(req, env) {
     const herkunft = req.headers.get("origin") || "";
     const cors = { "Access-Control-Allow-Origin": env.OMS_APP_ORIGIN, "Vary": "Origin", "Cache-Control": "no-store" };
     const antwort = (status, text, extra) => new Response(text ?? null, { status, headers: { ...cors, ...(extra || {}) } });
+    const pfad = new URL(req.url).pathname;
+    // Prüfseite für den Betreiber: https://<worker>/pruefen im Browser öffnen. Zeigt nur Status-Zahlen, keine Geheimnisse.
+    if (req.method === "GET" && pfad === "/pruefen") return pruefen(req, env, cors);
     if (!env.OMS_GATEWAY_URL || !env.OMS_RELAY_SECRET || !env.OMS_TAG_SECRET || !env.OMS_APP_ORIGIN) return antwort(500, "Nicht eingerichtet");
-    const m = new URL(req.url).pathname.match(/^\/r\/([a-z]+)$/);
+    const m = pfad.match(/^\/r\/([a-z]+)$/);
     if (req.method === "OPTIONS") return antwort(204, null, { "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "content-type", "Access-Control-Max-Age": "7200" });
     if (req.method !== "POST" || !m || !GRUPPEN[m[1]]) return antwort(404, "Nicht gefunden");
     if (herkunft && herkunft !== env.OMS_APP_ORIGIN) return antwort(403, "Falsche Herkunft");
