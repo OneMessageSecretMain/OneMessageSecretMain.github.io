@@ -1,0 +1,63 @@
+BESTANDEN  S1.1  Nutzer-Tabelle hat keine Telefonnummer, E-Mail, Name oder sichtbare ID
+BESTANDEN  S1.2  Briefkasten speichert keinen Absender: nur Empfänger-Code, Umschlag, Zeitpunkt
+BESTANDEN  S1.3  Server hat genau diese 18 Tabellen, keine versteckten (Liste in README.md erklärt)
+BESTANDEN  S1.4  Keine Spalte für IP-Adressen außer dem Prüfwert im Zähler gegen Missbrauch (rate_log.ip_hash)
+BESTANDEN  S1.5  IP-Einträge älter als 1 Stunde werden gelöscht
+BESTANDEN  S1.6  Die echte IP-Adresse wird nicht gespeichert, nur ein 64-stelliger Prüfwert
+BESTANDEN  S1.7  Der Schlüssel für die Prüfwerte wechselt täglich, der alte wird gelöscht: gleiche Adresse, neuer Tag, anderer Prüfwert
+BESTANDEN  S2.1  Keine Tabelle ist von außen direkt lesbar
+BESTANDEN  S2.2  Keine Tabelle ist von außen direkt beschreibbar
+BESTANDEN  S2.3  Interne Funktionen (Push-Schlüssel, Klingeln, Löschen, Anmelde-Prüfung) sind von außen nicht aufrufbar
+BESTANDEN  S2.4  Alle Server-Funktionen laufen mit festem Suchpfad (kein Unterschieben fremder Tabellen)
+BESTANDEN  S3.1  Einwerfen ohne Rechenaufgabe wird abgelehnt
+BESTANDEN  S3.2  Einwerfen mit falscher Lösung wird abgelehnt
+BESTANDEN  S3.3  Einwerfen mit richtiger Lösung geht, gespeichert wird nur Empfänger-Code und Umschlag
+BESTANDEN  S3.4  Abholen ohne Anmeldung wird abgelehnt
+BESTANDEN  S3.5  Fremder Briefkasten: A bekommt mit eigener Anmeldung nichts aus Bs Briefkasten
+BESTANDEN  S3.6  B holt genau seine 2 Umschläge ab
+BESTANDEN  S3.7  Nach dem Bestätigen sind die Umschläge vom Server gelöscht
+BESTANDEN  S3.8  Nicht abgeholte Umschläge werden nach 30 Tagen gelöscht
+BESTANDEN  S3.9  Briefkasten nimmt höchstens 500 Umschläge an (Schutz gegen Zumüllen)
+BESTANDEN  S3.10  Einwerfen an unbekannte Empfänger wird abgelehnt
+BESTANDEN  S3.11  Briefkasten nimmt nur die 4 festen Größen der App an, alles andere (zu klein, zu groß, 61 MB) nicht
+BESTANDEN  S3.12  Ein Briefkasten fasst höchstens 20 MB
+BESTANDEN  S3.13  Füllt jemand den Server mit großen Umschlägen, gehen Textnachrichten trotzdem weiter
+BESTANDEN  S4.1  Nach dem Einrichten der Kette gilt der feste Token nicht mehr
+BESTANDEN  S4.2  Server speichert vom Code nur das obere Kettenende, keinen Startwert
+BESTANDEN  S4.3  Richtiger Einmal-Code ergibt eine Sitzung (64 Zeichen)
+BESTANDEN  S4.4  Sitzung wird auf dem Server nur als Prüfsumme gespeichert, nicht im Klartext
+BESTANDEN  S4.5  Derselbe Einmal-Code geht kein zweites Mal (abgehört = wertlos)
+BESTANDEN  S4.6  Ein fremder Code wird abgelehnt
+BESTANDEN  S4.7  Abgelaufene Sitzung (nach 12 Stunden) wird abgelehnt
+BESTANDEN  S4.8  Neue Sitzung gilt höchstens 12 Stunden
+BESTANDEN  S4.9  Abmelden löscht die Sitzung
+BESTANDEN  S5.1  PIN-Prüfwert und Gerät liegen nur als Prüfsumme auf dem Server
+BESTANDEN  S5.2  Richtige PIN mit richtigem Gerät gibt das Server-Geheimnis heraus
+BESTANDEN  S5.3  Ohne das Gerät gibt es das Geheimnis nicht, auch mit richtiger PIN
+BESTANDEN  S5.4  Fremde ohne das Gerät können den Tresor nicht durch Fehlversuche löschen lassen
+BESTANDEN  S5.5  Nach 10 falschen PINs auf dem Gerät wird das Server-Geheimnis gelöscht (dann nur noch Passwort)
+BESTANDEN  S6.1  Schlüssel-Abruf braucht keine eigene ID (Server erfährt nicht, wer abruft)
+BESTANDEN  S6.2  Jeder Einmal-Schlüssel wird nur einmal herausgegeben und danach gelöscht
+BESTANDEN  S6.3  Abrufe werden nicht mit Absender protokolliert (claim_log bleibt leer)
+BESTANDEN  S6.4  Pro Empfänger höchstens 10 Einmal-Schlüssel pro Stunde, egal von wie vielen Adressen (danach Ersatz-Schlüssel)
+BESTANDEN  S6.5  Pro Empfänger höchstens 30 Abrufe pro Tag mit Einmal-Schlüssel, der Vorrat wird nie leer
+BESTANDEN  S6.6  Abruf-Zähler speichert nur Empfänger-Code und volle Stunde, keinen Absender und keine Adresse
+BESTANDEN  S7.1  Prüf-Link kann genau einmal abgeholt werden
+BESTANDEN  S7.2  Abgelaufener Prüf-Link wird nicht herausgegeben
+BESTANDEN  S8.1  Höchstens 5 neue IDs pro Stunde von einer Adresse
+BESTANDEN  S8.2  Höchstens 30 PIN-Versuche pro 10 Minuten von einer Adresse
+BESTANDEN  S8.3  Alle Textfelder haben Längen-Grenzen: Fehlerbericht, Meldung, Prüf-Link, Schlüssel, Push-Adresse
+BESTANDEN  S9.1  ID löschen entfernt alles zu dieser ID vom Server
+BESTANDEN  S9.2  Nach dem Löschen sind auch alle Sitzungen der ID ungültig
+BESTANDEN  S9.3  Eine gelöschte ID kann nicht neu angemeldet (übernommen) werden
+BESTANDEN  S9.4  Unbenutzte IDs werden nach der gewählten Zeit automatisch gelöscht
+BESTANDEN  S10.1  Der Speicher-Zähler stimmt genau mit allen gespeicherten Umschlägen überein
+BESTANDEN  S10.2  Gesamtgrenze über alle Briefkästen: über 200 MB wird kein großer Umschlag mehr angenommen
+BESTANDEN  S10.3  Gesamtgrenze: über 300 MB wird gar nichts mehr angenommen, auch keine Textnachricht
+BESTANDEN  S10.4  Gespeicherte Umschläge lassen sich nicht nachträglich verändern
+BESTANDEN  S10.5  Ohne IP-Angabe gilt trotzdem eine Grenze: 50 neue IDs pro Stunde, die 51. wird abgelehnt
+BESTANDEN  S10.6  Zeilenschutz (RLS) ist auf allen Tabellen eingeschaltet
+BESTANDEN  S10.7  Die alten Funktionen ohne Gerätebindung gibt es nicht mehr (pin_setup, pin_unlock, olm_claim)
+BESTANDEN  S10.8  Neue Tabellen und Funktionen bekommen keine Rechte von selbst (Supabase-Standard abgeschaltet)
+
+Ergebnis: 61 von 61 bestanden
