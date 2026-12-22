@@ -167,6 +167,8 @@ with sync_playwright() as pw:
     ca, A = browser(b, "A"); cb, B = browser(b, "B")
     ida = anlegen(A); idb = anlegen(B)
     print("Angelegt: A =", ida, " B =", idb, flush=True)
+    pruef("N25.1", "Kundendienst: alle eingetragenen IDs gelten als offizieller Kundendienst, andere nicht; der Knopf ist nur da, wenn es einen gibt",
+          A.evaluate("SUPPORT_IDS.every(isSup)&&!isSup('ABCDEFGH')&&!isSup('')&&(SUPPORT_IDS.length>0)===!document.getElementById('support').hidden"))
 
     # ---------- N1 Server kennt keine sichtbare ID ----------
     an_server = [x for x in NETZ if x[1].startswith(SERVER)]

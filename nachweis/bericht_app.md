@@ -1,13 +1,14 @@
 # onemessagesecret: Nachweis App
 
-Geprüfte Datei: index.html, SHA-256 5b0a8f590dcc6afd25e7e384a07e4f3998d88452ba60f24c0efe0eaf1db00c66
+Geprüfte Datei: index.html, SHA-256 52f4f6021c6a4698b4e1d80793a96b6ae6f4fd426f26ea66e8f18c5ef06e5bcf
 
-Zeit: 2026-12-22 04:21  
-Ergebnis: 78 von 78 bestanden
+Zeit: 2026-12-22 04:43  
+Ergebnis: 79 von 79 bestanden
 
 | Nr | Aussage | Ergebnis |
 |---|---|---|
 | N24.1 | Strenge CSP: nur Skripte mit bekannter Prüfsumme, kein 'unsafe-inline', kein fremder Server | bestanden |
+| N25.1 | Kundendienst: alle eingetragenen IDs gelten als offizieller Kundendienst, andere nicht; der Knopf ist nur da, wenn es einen gibt | bestanden |
 | N1.1 | Die sichtbaren IDs gehen nie an den Server (nur abgeleitete 64-stellige Codes) | bestanden |
 | N1.2 | Der Server speichert pro Nutzer nur einen 64-stelligen Code statt der ID | bestanden |
 | N2.1 | Ein Fremder kann genau eine Text-Nachricht schicken | bestanden |

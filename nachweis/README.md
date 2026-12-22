@@ -14,7 +14,7 @@ durch eine Fachfirma ist vor dem Start in den App-Stores geplant.
 | `pruefungen.sql`, `pruefen.sh` | 61 Prüfungen am Server-Code (S1 bis S10) |
 | `kontrolle_echter_server.sql` | Abgleich: läuft auf dem echten Server genau dieser Code? |
 | `notify.ts` | Die Funktion für Benachrichtigungen (ohne Inhalt, ohne Absender) |
-| `app_nachweis.py` | Prüfungen an der echten App gegen den echten Server-Code (N1 bis N24) |
+| `app_nachweis.py` | Prüfungen an der echten App gegen den echten Server-Code (N1 bis N25) |
 | `gleichzeitig_nachweis.py` | 8 Prüfungen: Die Grenzen am Server halten auch bei vielen gleichzeitigen Anfragen, auch die Gesamtgrenze über alle Briefkästen (G1 bis G8) |
 | `update_nachweis.py` | 13 Prüfungen am Update-Schutz (U1 bis U13) und seine bekannte Lücke (Austausch von `sw.js`) |
 | `bericht_*.md`, `bericht_server.txt`, `bericht_gleichzeitig.txt` | Ergebnisse des letzten Laufs |
