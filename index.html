@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hBTIJ7l8BCquMbF/VA3E/tJTRs3GNoE3/uwXq6wU48A=' 'sha256-HnBP/X40BCY5xi0OJ44aPCrT25FvD1SY6aDqzH+LNh0=' 'sha256-WwZ5hD8FR/mSo8ZcYOn8KDMyRX3kPm9Es1EfrPzk878=' 'sha256-OMttw6W1Ok7+y9FOTPn5DFLHCYLJ1Ickaq8o1NHGntE=' 'sha256-tgbG64ighvBRrI3GC5WWmiZC/LcsjJ+V+n8QyAE5Fcg=' 'sha256-WxSvTLwXcxFcqj+tLdhPXJyMqc28Xx1HYRtZGBsRIpc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src https://urkehrnhqghawgwkwvyv.supabase.co 'self'; img-src 'self' data:; media-src data: blob:; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hBTIJ7l8BCquMbF/VA3E/tJTRs3GNoE3/uwXq6wU48A=' 'sha256-HnBP/X40BCY5xi0OJ44aPCrT25FvD1SY6aDqzH+LNh0=' 'sha256-WwZ5hD8FR/mSo8ZcYOn8KDMyRX3kPm9Es1EfrPzk878=' 'sha256-OMttw6W1Ok7+y9FOTPn5DFLHCYLJ1Ickaq8o1NHGntE=' 'sha256-tgbG64ighvBRrI3GC5WWmiZC/LcsjJ+V+n8QyAE5Fcg=' 'sha256-8Fvy3xXiBCVbCzZ2fxO5XTkUVDQKO62gu6VdirptOJI=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src https://tcvqeylxzttjqephqgho.supabase.co 'self'; img-src 'self' data:; media-src data: blob:; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <title>One Message Secret</title>
 <link rel="manifest" href="manifest.json">
@@ -3062,9 +3062,9 @@ if(LANG==="en"){
 "use strict";
 // Nicht in fremden Seiten einbetten lassen (Klick-Fallen).
 if(window.top!==window.self){document.documentElement.style.display="none";throw new Error("eingebettet")}
-const URL_BASE="https://urkehrnhqghawgwkwvyv.supabase.co/rest/v1/";
-const PUSH_URL="https://urkehrnhqghawgwkwvyv.supabase.co/functions/v1/notify";
-const KEY="sb_publishable_wsY5OelnLv80Jj0w_ea0vg_UzZlp7hg";
+const URL_BASE="https://tcvqeylxzttjqephqgho.supabase.co/rest/v1/";
+const PUSH_URL="https://tcvqeylxzttjqephqgho.supabase.co/functions/v1/notify";
+const KEY="sb_publishable_Iwxh_d3XHM15qehFKvFm0Q_D1qQdNoS";
 const STORE="onemessage-1";
 // Version 1.0 ist ein Neustart: Alle alten Konten sind auf dem Server gelöscht, darum auch hier weg.
 try{if(localStorage.getItem("onemessage3")!==null){localStorage.removeItem("onemessage3");indexedDB.deleteDatabase("onemessage")}}catch{}
