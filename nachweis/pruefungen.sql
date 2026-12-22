@@ -1,4 +1,4 @@
--- onemessagesecret: Nachweis-Prüfungen für den Server (Version 1)
+-- onemessagesecret: Nachweis-Prüfungen für den Server (Version 1.1)
 -- Läuft auf einer FRISCHEN Datenbank mit schema.sql (siehe pruefen.sh).
 -- Alles passiert in einer Transaktion, die am Ende zurückgerollt wird:
 -- es bleiben keine Testdaten zurück.
@@ -83,10 +83,10 @@ select pg_temp.pruef('S2.2','Keine Tabelle ist von außen direkt beschreibbar',
          and (p.roles && array['anon','public']::name[]) and p.cmd <> 'SELECT'))));
 select pg_temp.pruef('S2.3','Interne Funktionen (Push-Schlüssel, Klingeln, Löschen, Anmelde-Prüfung) sind von außen nicht aufrufbar',
   not exists (select 1 from pg_proc where pronamespace='public'::regnamespace
-    and proname in ('vapid','push_ring','push_test','drop_sub','purge_one','purge_idle','rate_check','check_login','inbox_put','ip_tag','req_ip')
+    and proname in ('vapid','push_ring','push_test','drop_sub','purge_one','purge_idle','rate_check','check_login','inbox_put','ip_tag','req_ip','gw_ok')
     and has_function_privilege('anon', oid, 'EXECUTE')),
   coalesce((select string_agg(proname, ', ') from pg_proc where pronamespace='public'::regnamespace
-    and proname in ('vapid','push_ring','push_test','drop_sub','purge_one','purge_idle','rate_check','check_login','inbox_put','ip_tag','req_ip')
+    and proname in ('vapid','push_ring','push_test','drop_sub','purge_one','purge_idle','rate_check','check_login','inbox_put','ip_tag','req_ip','gw_ok')
     and has_function_privilege('anon', oid, 'EXECUTE')),''));
 select pg_temp.pruef('S2.4','Alle Server-Funktionen laufen mit festem Suchpfad (kein Unterschieben fremder Tabellen)',
   not exists (select 1 from pg_proc where pronamespace='public'::regnamespace and prosecdef
@@ -315,6 +315,53 @@ create function public.zz_neu_f() returns int language sql as 'select 1';
 select pg_temp.pruef('S10.8','Neue Tabellen und Funktionen bekommen keine Rechte von selbst (Supabase-Standard abgeschaltet)',
   not has_table_privilege('anon','public.zz_neu','SELECT') and not has_table_privilege('authenticated','public.zz_neu','SELECT')
   and not has_function_privilege('anon','public.zz_neu_f()','EXECUTE'));
+
+------------------------------------------------------------------
+-- S11 Version 1.1: Eingang über Server A und B (keine echte IP mehr am Server)
+------------------------------------------------------------------
+-- Nachbau des Supabase-Tresors (Vault) für die Prüfung. Auf Supabase gibt es ihn schon.
+create schema if not exists vault;
+create table if not exists vault.decrypted_secrets (name text, decrypted_secret text);
+\set GW '''gw-geheimnis-0123456789abcdef0123456789abcdef'''
+\set T1 '''11111111111111111111111111111111aaaaaaaaaaaaaaaa'''
+\set T2 '''22222222222222222222222222222222bbbbbbbbbbbbbbbb'''
+create function pg_temp.kopf(j text) returns text language sql as $$ select set_config('request.headers', j, true) $$;
+create function pg_temp.reg_n(n int, pre text) returns int language plpgsql as $$
+declare i int; ok int := 0;
+begin for i in 1..n loop
+  begin perform public.register(pre || lpad(i::text, 64 - length(pre), '0'), 'K', 'T'); ok := ok + 1; exception when others then null; end;
+end loop; return ok; end $$;
+delete from public.rate_log;
+-- Ohne Tresor-Eintrag: Eingang wird nie anerkannt, auch mit irgendeinem Geheimnis.
+select pg_temp.kopf('{"x-om-gw":"gw-geheimnis-0123456789abcdef0123456789abcdef","x-om-tag":"11111111111111111111111111111111aaaaaaaaaaaaaaaa"}');
+select pg_temp.pruef('S11.1','Ohne Eintrag im Tresor erkennt der Server keinen Eingang (sicherer Standard)', not public.gw_ok());
+insert into vault.decrypted_secrets values ('om_gateway', :GW);
+select pg_temp.kopf('{"x-om-gw":"falsch-falsch-falsch-falsch-falsch-falsch-00","x-om-tag":"11111111111111111111111111111111aaaaaaaaaaaaaaaa","x-forwarded-for":"198.51.100.9"}');
+create temp table v(a text); insert into v select public.ip_tag();
+select pg_temp.kopf('{"x-forwarded-for":"198.51.100.9"}');
+select pg_temp.pruef('S11.2','Gefälschter Eingang (falsches Geheimnis): der mitgeschickte Prüfwert wird ignoriert, es zählt wie bisher die Adresse',
+  (select a from v) = public.ip_tag() and not public.gw_ok());
+select pg_temp.kopf('{"x-om-gw":"gw-geheimnis-0123456789abcdef0123456789abcdef","x-om-tag":"11111111111111111111111111111111aaaaaaaaaaaaaaaa","x-forwarded-for":"198.51.100.9"}');
+delete from v; insert into v select public.ip_tag();
+select pg_temp.kopf('{"x-om-gw":"gw-geheimnis-0123456789abcdef0123456789abcdef","x-om-tag":"11111111111111111111111111111111aaaaaaaaaaaaaaaa","x-forwarded-for":"203.0.113.50","cf-connecting-ip":"203.0.113.51"}');
+select pg_temp.pruef('S11.3','Über den Eingang werden Adress-Kopfzeilen gar nicht beachtet: andere IP, gleicher Prüfwert von Server A, gleiches Ergebnis',
+  public.gw_ok() and (select a from v) = public.ip_tag() and public.ip_tag() ~ '^[0-9a-f]{64}$');
+select pg_temp.pruef('S11.4','Gespeichert wird auch über den Eingang nur ein neuer 64-stelliger Prüfwert, nicht der Wert von Server A',
+  public.ip_tag() <> '11111111111111111111111111111111aaaaaaaaaaaaaaaa' and position('1111111111' in public.ip_tag()) = 0);
+select pg_temp.pruef('S11.5','Grenze pro Prüfwert von Server A: 5 neue IDs pro Stunde, die 6. wird abgelehnt',
+  pg_temp.reg_n(6, 'e1') = 5);
+select pg_temp.kopf('{"x-om-gw":"gw-geheimnis-0123456789abcdef0123456789abcdef","x-om-tag":"22222222222222222222222222222222bbbbbbbbbbbbbbbb"}');
+select pg_temp.pruef('S11.6','Ein anderer Prüfwert (andere Adresse bei Server A) hat seinen eigenen Zähler',
+  pg_temp.reg_n(2, 'e2') = 2);
+select pg_temp.kopf('{"x-om-gw":"gw-geheimnis-0123456789abcdef0123456789abcdef","x-om-tag":"KEIN-GUELTIGER-WERT"}');
+select pg_temp.pruef('S11.7','Eingang ohne gültigen Prüfwert: gemeinsamer Topf mit 20-facher Grenze (100 neue IDs), die 101. wird abgelehnt',
+  public.ip_tag() = 'gateway' and pg_temp.reg_n(101, 'e3') = 100);
+update vault.decrypted_secrets set decrypted_secret = 'zu-kurz' where name = 'om_gateway';
+select pg_temp.kopf('{"x-om-gw":"zu-kurz","x-om-tag":"11111111111111111111111111111111aaaaaaaaaaaaaaaa"}');
+select pg_temp.pruef('S11.8','Ein zu kurzes Geheimnis (unter 32 Zeichen) wird nie anerkannt', not public.gw_ok());
+select pg_temp.pruef('S11.9','Von außen (anon) nicht aufrufbar: Eingangs-Prüfung und Prüfwert-Berechnung',
+  not has_function_privilege('anon','public.gw_ok()','EXECUTE') and not has_function_privilege('anon','public.ip_tag()','EXECUTE'));
+select pg_temp.kopf('{}');
 ------------------------------------------------------------------
 \o
 select case when ok then 'BESTANDEN' else 'FEHLER   ' end || '  ' || nr || '  ' || aussage

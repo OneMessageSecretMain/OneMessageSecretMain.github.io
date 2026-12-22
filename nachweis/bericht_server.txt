@@ -59,5 +59,14 @@ BESTANDEN  S10.5  Ohne IP-Angabe gilt trotzdem eine Grenze: 50 neue IDs pro Stun
 BESTANDEN  S10.6  Zeilenschutz (RLS) ist auf allen Tabellen eingeschaltet
 BESTANDEN  S10.7  Die alten Funktionen ohne Gerätebindung gibt es nicht mehr (pin_setup, pin_unlock, olm_claim)
 BESTANDEN  S10.8  Neue Tabellen und Funktionen bekommen keine Rechte von selbst (Supabase-Standard abgeschaltet)
+BESTANDEN  S11.1  Ohne Eintrag im Tresor erkennt der Server keinen Eingang (sicherer Standard)
+BESTANDEN  S11.2  Gefälschter Eingang (falsches Geheimnis): der mitgeschickte Prüfwert wird ignoriert, es zählt wie bisher die Adresse
+BESTANDEN  S11.3  Über den Eingang werden Adress-Kopfzeilen gar nicht beachtet: andere IP, gleicher Prüfwert von Server A, gleiches Ergebnis
+BESTANDEN  S11.4  Gespeichert wird auch über den Eingang nur ein neuer 64-stelliger Prüfwert, nicht der Wert von Server A
+BESTANDEN  S11.5  Grenze pro Prüfwert von Server A: 5 neue IDs pro Stunde, die 6. wird abgelehnt
+BESTANDEN  S11.6  Ein anderer Prüfwert (andere Adresse bei Server A) hat seinen eigenen Zähler
+BESTANDEN  S11.7  Eingang ohne gültigen Prüfwert: gemeinsamer Topf mit 20-facher Grenze (100 neue IDs), die 101. wird abgelehnt
+BESTANDEN  S11.8  Ein zu kurzes Geheimnis (unter 32 Zeichen) wird nie anerkannt
+BESTANDEN  S11.9  Von außen (anon) nicht aufrufbar: Eingangs-Prüfung und Prüfwert-Berechnung
 
-Ergebnis: 61 von 61 bestanden
+Ergebnis: 70 von 70 bestanden

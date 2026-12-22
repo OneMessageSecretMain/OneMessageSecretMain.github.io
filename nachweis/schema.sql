@@ -1,4 +1,7 @@
--- onemessagesecret: vollständiger Server, Version 1 (22.12.2026)
+-- onemessagesecret: vollständiger Server, Version 1.1 (22.12.2026)
+-- Version 1.1 (Vermittler): Die App spricht nur noch mit Server A (Cloudflare Worker). Server A sieht die
+-- IP-Adresse, aber nur verschlüsselte Bytes. Server B (Edge Function "gateway") öffnet die Anfrage und ruft
+-- die Funktionen hier auf, ohne je eine echte IP-Adresse zu kennen. Neu: gw_ok(); geändert: ip_tag(), rate_check().
 -- Grundlage: One Message Server-Update 16, dazu:
 --   * Gesamt-Speichergrenze mit Zähler und Zeilensperre (hält auch bei gleichzeitigem Einwerfen)
 --   * Anfragen ohne IP-Angabe haben eine gemeinsame Grenze statt gar keiner
@@ -181,15 +184,43 @@ begin
   return query select i.id, i.env from public.inbox i where i.box = p_id order by i.id limit 20;
 end $$;
 
+-- Name: gw_ok(); Type: FUNCTION; Schema: public; Owner: -
+
+CREATE FUNCTION public.gw_ok() RETURNS boolean
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare h text := current_setting('request.headers', true); g text; s text;
+begin
+  -- Version 1.1: Kommt die Anfrage über den eigenen Eingang (Server B, Edge Function "gateway")?
+  -- Nur wer das Geheimnis aus dem Tresor kennt (Supabase Vault, Name om_gateway), gilt als Eingang.
+  if h is null or h = '' then return false; end if;
+  g := h::json->>'x-om-gw';
+  if g is null or length(g) < 32 then return false; end if;
+  select decrypted_secret into s from vault.decrypted_secrets where name = 'om_gateway' limit 1;
+  return s is not null and length(s) >= 32 and g = s;
+exception when others then return false;
+end $$;
+
 -- Name: ip_tag(); Type: FUNCTION; Schema: public; Owner: -
 
 CREATE FUNCTION public.ip_tag() RETURNS text
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare v_ip text := public.req_ip(); s text;
+declare v_ip text; s text; t text;
 begin
-  if v_ip = 'unbekannt' then return v_ip; end if;
+  -- Version 1.1: Über den Eingang kommt nie eine echte IP-Adresse an. Server A schickt höchstens einen
+  -- Prüfwert, der stündlich wechselt und ohne den Schlüssel von Server A nichts verrät.
+  -- Die Kopfzeilen mit Adressen (x-forwarded-for, cf-connecting-ip) werden dann gar nicht gelesen.
+  if public.gw_ok() then
+    t := current_setting('request.headers', true)::json->>'x-om-tag';
+    if t is null or t !~ '^[0-9a-f]{32,64}$' then return 'gateway'; end if;
+    v_ip := 'vermittler|' || t;
+  else
+    v_ip := public.req_ip();
+    if v_ip = 'unbekannt' then return v_ip; end if;
+  end if;
   delete from public.ip_salt where day < current_date;
   select salt into s from public.ip_salt where day = current_date;
   if s is null then
@@ -485,6 +516,13 @@ begin
   if v_tag = 'unbekannt' then
     v_tag := encode(sha256(convert_to('onemessage-ohne-ip', 'UTF8')), 'hex');
     p_max := p_max * 10;
+  end if;
+  -- Version 1.1: Anfragen über den Eingang ohne Prüfwert (Umschläge abgeben) teilen sich einen Topf mit
+  -- 20-facher Grenze. So kann der Server Umschläge nicht nach Absender gruppieren. Schutz dort:
+  -- Rechenaufgabe pro Umschlag, Speichergrenzen, und Server A begrenzt pro Adresse.
+  if v_tag = 'gateway' then
+    v_tag := encode(sha256(convert_to('onemessage-vermittler', 'UTF8')), 'hex');
+    p_max := p_max * 20;
   end if;
   -- Gleichzeitige Anfragen derselben Adresse nacheinander zählen, sonst rutschen viele auf einmal durch.
   perform pg_advisory_xact_lock(hashtextextended('rate|' || p_kind || '|' || v_tag, 0));
@@ -1004,6 +1042,11 @@ GRANT ALL ON FUNCTION public.inbox_put2(p_box text, p_env text, p_pow text) TO a
 -- Name: FUNCTION inbox_take(p_id text, p_token text); Type: ACL; Schema: public; Owner: -
 
 GRANT ALL ON FUNCTION public.inbox_take(p_id text, p_token text) TO anon;
+
+-- Name: FUNCTION gw_ok(); Type: ACL; Schema: public; Owner: -
+
+REVOKE ALL ON FUNCTION public.gw_ok() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.gw_ok() FROM anon, authenticated;
 
 -- Name: FUNCTION ip_tag(); Type: ACL; Schema: public; Owner: -
 

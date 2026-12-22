@@ -1,4 +1,4 @@
--- onemessagesecret: Kontrolle, ob der ECHTE Server genau den offengelegten Code ausführt (Server Version 1).
+-- onemessagesecret: Kontrolle, ob der ECHTE Server genau den offengelegten Code ausführt (Server Version 1.1).
 -- Nur lesen, ändert nichts. Im Supabase SQL Editor einfügen und "Run" drücken.
 -- Vergleicht pro Funktion getrennt: Code, Einstellungen (Rechte des Erstellers, Suchpfad) und
 -- ob jeder im Internet sie aufrufen darf; pro Tabelle die Spalten und den Schutz.
@@ -46,6 +46,7 @@ erwartet(art, name, code, einst, anon) as (values
   ('Funktion','delete_account(p_id text, p_token text)','4971d46f727c8183e4807aa478633e42','7faab1deb7e4b50fed1da1a73918c256','true'),
   ('Funktion','drop_sub(p_endpoint text)','f159b3a42408f4b69834b99004a066c8','7faab1deb7e4b50fed1da1a73918c256','false'),
   ('Funktion','get_key(p_id text)','53de6c32d7ecb6af8e07a675172a9ea0','7faab1deb7e4b50fed1da1a73918c256','true'),
+  ('Funktion','gw_ok()','33d210307876ade0bc648e5285defec0','7faab1deb7e4b50fed1da1a73918c256','false'),
   ('Funktion','inbox_ack(p_id text, p_token text, p_ids bigint[])','cf8c6a3ba0bed43a6a65098d301b0297','7faab1deb7e4b50fed1da1a73918c256','true'),
   ('Funktion','inbox_no_change()','b7465989de1cfb67073e90933f44c294','7faab1deb7e4b50fed1da1a73918c256','false'),
   ('Funktion','inbox_put(p_box text, p_env text)','7fb1e2088c274b62d5da4cb91bf9272d','7faab1deb7e4b50fed1da1a73918c256','false'),
@@ -53,7 +54,7 @@ erwartet(art, name, code, einst, anon) as (values
   ('Funktion','inbox_take(p_id text, p_token text)','cec0738d29e3c36ccc51918f3a1b7383','7faab1deb7e4b50fed1da1a73918c256','true'),
   ('Funktion','inbox_total_add()','4147735e8001a38b2bf1addbe74569d3','7faab1deb7e4b50fed1da1a73918c256','false'),
   ('Funktion','inbox_total_sub()','84446eda07d5e8763976b234b64e36b8','7faab1deb7e4b50fed1da1a73918c256','false'),
-  ('Funktion','ip_tag()','e5fb226e29ab8dd7766d725a7984b9c2','7faab1deb7e4b50fed1da1a73918c256','false'),
+  ('Funktion','ip_tag()','fa430174f34ab9334aceea2d50bf1e42','7faab1deb7e4b50fed1da1a73918c256','false'),
   ('Funktion','login(p_id text, p_otp text)','819684e8272e12b3ddfc95da6c483e84','7faab1deb7e4b50fed1da1a73918c256','true'),
   ('Funktion','logout(p_id text, p_token text)','54ffcfe1742810c52f9c54a1fef780e6','7faab1deb7e4b50fed1da1a73918c256','true'),
   ('Funktion','olm_claim2(p_peer text)','5680cbf4566e17eafd578929e7d4e4c7','7faab1deb7e4b50fed1da1a73918c256','true'),
@@ -69,7 +70,7 @@ erwartet(art, name, code, einst, anon) as (values
   ('Funktion','purge_one(p_id text)','ae6e658c81af41bee8ac656f867e139e','7faab1deb7e4b50fed1da1a73918c256','false'),
   ('Funktion','push_ring(p_box text)','119fd86078d83f2aaa07e8b62e74d683','7faab1deb7e4b50fed1da1a73918c256','false'),
   ('Funktion','push_test(p_id text, p_token text)','749c485f2c552b1f884960006359a84c','7faab1deb7e4b50fed1da1a73918c256','false'),
-  ('Funktion','rate_check(p_kind text, p_max integer, p_window interval)','7330170b3e97180f1c0d322a77983b81','7faab1deb7e4b50fed1da1a73918c256','false'),
+  ('Funktion','rate_check(p_kind text, p_max integer, p_window interval)','eb521bdf90803d17bc9077bb147c855b','7faab1deb7e4b50fed1da1a73918c256','false'),
   ('Funktion','register(p_id text, p_key text, p_token text)','f71bada76f6368622c5e3723da960e61','7faab1deb7e4b50fed1da1a73918c256','true'),
   ('Funktion','remove_sub(p_id text, p_token text, p_endpoint text)','0f89f3e9e95585da8fef5e21be2ce11f','7faab1deb7e4b50fed1da1a73918c256','true'),
   ('Funktion','report_bug(p_id text, p_token text, p_text text, p_info text)','05809fb5dae2ecffc0c236cdf3c8a824','7faab1deb7e4b50fed1da1a73918c256','true'),
@@ -105,7 +106,7 @@ schutz as (
   select 'Schutz', 'Interne Funktionen für anon/authenticated gesperrt',
     case when not exists (
       select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace
-      and p.proname in ('vapid','push_ring','push_test','drop_sub','purge_one','purge_idle','rate_check','check_login','inbox_put','users_cleanup','claim_budget_ok','ip_tag','req_ip','inbox_total_add','inbox_total_sub','inbox_no_change')
+      and p.proname in ('vapid','push_ring','push_test','drop_sub','purge_one','purge_idle','rate_check','check_login','inbox_put','users_cleanup','claim_budget_ok','ip_tag','req_ip','inbox_total_add','inbox_total_sub','inbox_no_change','gw_ok')
       and (has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('authenticated', p.oid, 'EXECUTE'))
     ) then 'ja' else 'NEIN' end
 )

@@ -1,8 +1,25 @@
-# Nachweise für One Message Secret (Version 1)
+# Nachweise für One Message Secret (Version 1.1)
 
 Dieser Ordner belegt, was One Message Secret über seine Sicherheit sagt. Jede Aussage hat einen Test,
 den du selbst laufen lassen kannst. Die Tests stammen vom Entwickler; eine unabhängige Prüfung
 durch eine Fachfirma ist vor dem Start in den App-Stores geplant.
+
+## Neu in Version 1.1: Server A und Server B
+
+Die App spricht nicht mehr direkt mit dem Server, sondern über zwei getrennte Stellen, nach dem Vorbild von
+Oblivious HTTP (RFC 9458) mit HPKE (RFC 9180):
+
+- **Server A, Vermittler** (`vermittler.js`, Cloudflare Worker): sieht die IP-Adresse des Handys, aber nur
+  verschlüsselte, gepolsterte Bytes. Er weiß nicht, wer man ist, an wen man schreibt oder was man abruft.
+  Er speichert nichts und gibt die IP nie weiter.
+- **Server B, Eingang** (`gateway.ts`, Supabase Edge Function): öffnet die Anfrage, ruft die freigegebenen
+  Funktionen aus `schema.sql` auf und schickt die Antwort verschlüsselt zurück. Er sieht nie die echte IP.
+
+Grenzen gegen Missbrauch: Server A zählt pro Adresse im Arbeitsspeicher. Für Anmeldung, neue IDs, Schlüssel-Abruf
+und PIN gibt er Server B einen stündlich wechselnden Prüfwert mit, aus dem sich die IP nicht berechnen lässt.
+Umschläge abgeben und Lesen bekommen keinen Prüfwert, damit Server B Absender nicht gruppieren kann.
+Damit die App beim Abrufen nicht ständig fragen muss (Gratis-Grenzen), wartet Server B bis zu 25 Sekunden auf neue Post.
+Die App prüft bei jedem Start selbst, ob Server B ihre IP sieht, und warnt sonst dauerhaft.
 
 ## Inhalt
 
@@ -11,10 +28,15 @@ durch eine Fachfirma ist vor dem Start in den App-Stores geplant.
 | `pruefsummen.md` | Prüfsumme (SHA-256) jeder veröffentlichten Version zum Vergleichen |
 | `signatur_pruefen.py` | Ob `index.html` wirklich vom Entwickler unterschrieben ist |
 | `schema.sql` | Der komplette Server: alle Tabellen, Funktionen und Rechte, ohne Daten |
-| `pruefungen.sql`, `pruefen.sh` | 61 Prüfungen am Server-Code (S1 bis S10) |
+| `pruefungen.sql`, `pruefen.sh` | 70 Prüfungen am Server-Code (S1 bis S11) |
+| `server_1_1.sql` | Update eines laufenden Servers von Version 1 auf 1.1 (ergibt genau `schema.sql`, nachgewiesen mit `kontrolle_echter_server.sql`) |
+| `vermittler.js` | Server A (Cloudflare Worker), ohne Geheimnisse |
+| `gateway.ts` | Server B, Eingang (Supabase Edge Function), ohne Geheimnisse |
+| `vermittler_nachweis.py` | 23 Prüfungen und Angriffe an Server A und B (V1 bis V6) |
+| `testserver.py`, `vermittler_lokal.mjs`, `umschlag.py` | Lokaler Nachbau von Server A und B für die Prüfungen; `umschlag.py` ist eine unabhängige Gegenseite mit pyhpke |
 | `kontrolle_echter_server.sql` | Abgleich: läuft auf dem echten Server genau dieser Code? |
 | `notify.ts` | Die Funktion für Benachrichtigungen (ohne Inhalt, ohne Absender) |
-| `app_nachweis.py` | Prüfungen an der echten App gegen den echten Server-Code (N1 bis N25) |
+| `app_nachweis.py` | Prüfungen an der echten App über den echten Server A und B gegen den echten Server-Code (N1 bis N27) |
 | `gleichzeitig_nachweis.py` | 8 Prüfungen: Die Grenzen am Server halten auch bei vielen gleichzeitigen Anfragen, auch die Gesamtgrenze über alle Briefkästen (G1 bis G8) |
 | `update_nachweis.py` | 13 Prüfungen am Update-Schutz (U1 bis U13) und seine bekannte Lücke (Austausch von `sw.js`) |
 | `bericht_*.md`, `bericht_server.txt`, `bericht_gleichzeitig.txt` | Ergebnisse des letzten Laufs |
@@ -67,17 +89,34 @@ Was geprüft wird, unter anderem: Der Server speichert keine Telefonnummer, E-Ma
 sichtbare ID und keine echte IP-Adresse, nur einen täglich wechselnden Prüfwert (S1). Keine Tabelle ist von außen direkt lesbar (S2). Umschläge enthalten keinen
 Absender und sind nach dem Abholen gelöscht (S3). Anmeldung mit Einmal-Codes, abgehörte Codes
 sind wertlos (S4). PIN-Tresor ans Gerät gebunden (S5). Schlüssel-Abruf ohne eigene ID, Einmal-Schlüssel können nicht leergeräumt werden (S6).
-Prüf-Links nur einmal (S7). Grenzen gegen Missbrauch (S8). Löschen entfernt alles (S9). Neu in Version 1 (S10): Gesamt-Speichergrenze mit genauem Zähler, Grenze auch ohne IP-Angabe, Zeilenschutz auf allen Tabellen, keine alten Funktionen ohne Gerätebindung, neue Tabellen und Funktionen bekommen keine Rechte von selbst.
+Prüf-Links nur einmal (S7). Grenzen gegen Missbrauch (S8). Löschen entfernt alles (S9). Neu in Version 1.1 (S11): Nur der eigene Eingang mit dem Geheimnis aus dem Tresor wird als Server B erkannt, gefälschte Prüfwerte zählen nicht, Adress-Kopfzeilen werden über den Eingang gar nicht gelesen, Grenzen pro Prüfwert. Neu in Version 1 (S10): Gesamt-Speichergrenze mit genauem Zähler, Grenze auch ohne IP-Angabe, Zeilenschutz auf allen Tabellen, keine alten Funktionen ohne Gerätebindung, neue Tabellen und Funktionen bekommen keine Rechte von selbst.
 
 Die Prüfung läuft wie auf einem frischen Supabase-Projekt: Dort bekommen neue Tabellen und Funktionen in `public` automatisch Rechte für `anon`. `pruefen.sh` stellt das nach, damit S2 zeigt, dass `schema.sql` das wirklich abschaltet.
+
+## 3b. Server A und B prüfen
+
+Braucht zusätzlich Deno und `pip install pyhpke cryptography "psycopg[binary]"`.
+
+```
+python3 vermittler_nachweis.py
+```
+
+Geprüft wird unter anderem: Server A bekommt nur verschlüsselte, gleich große Bytes (V1). Server B sieht die IP in
+keiner Kopfzeile, die IP-Prüfung funktioniert (V2). Direkt an Server B, veränderte Bytes, getarnte und interne
+Funktionen, gefälschte Antworten: alles abgewiesen (V3). Grenzen pro Adresse bei A und B (V4). Wartende Abfrage
+antwortet sofort bei neuer Post, Umschläge ohne Absender-Prüfwert (V5). Ohne Tresor-Eintrag gilt der strenge Standard (V6).
 
 ## 4. App prüfen
 
 Startet die echte App in mehreren Browsern gegen den echten Server-Code (aus `schema.sql`) und
 schneidet alles mit, was an den Server geht.
 
+Die Prüfung startet dafür den echten Server A und B lokal (siehe 3b). Getauscht werden in einer Kopie der App nur
+die Adresse von Server A und der öffentliche Schlüssel von Server B, weil den echten privaten Schlüssel nur der
+Betreiber hat.
+
 ```
-pip install playwright "psycopg[binary]" cryptography
+pip install playwright "psycopg[binary]" cryptography pyhpke
 playwright install chromium
 # oder ein vorhandenes Chrome nutzen: OM_CHROME=/usr/bin/google-chrome python3 app_nachweis.py
 python3 app_nachweis.py
@@ -90,7 +129,7 @@ eine Nachricht schicken (N2). Tauscht der Server Schlüssel aus, fällt das bei 
 Kein Nachrichtentext im Netz oder auf dem Server, Umschläge mit vier festen Größen: Texte bis 500 Buchstaben sehen von außen gleich groß aus, bei längeren erkennt der Server die nächste Größe, nicht den Inhalt (N4). Ein bekannter
 Schlüssel wird nie ersetzt (N5). Selbstlöschen und Einmal-Fotos (N6). Nichts Lesbares auf dem
 Handy außer dem Nötigsten, auch nicht, mit wem man schreibt (N7). Einmal-Code-Anmeldung (N8). Keine Verbindung zu fremden
-Adressen (N9). Wichtige Änderungen fragen nach und bestätigen (N19). Sicherung der ID: ohne Code und Passwort wertlos, enthält keine Chats, meldet das alte Handy ab und geht nur einmal (N20). Englisch ändert keine Nachrichten (N21). Face ID und Fingerabdruck öffnen nur nach echter Prüfung durch das Gerät, das Passwort bleibt gültig (N22). Gedrückt gehaltene Aufnahmen werden nie ungewollt geschickt (N23). Notfall-Code löscht alles (N10). Fremde mit veränderter App können niemanden in Gruppen stecken, sich nicht „Kundendienst“ nennen und nicht sehen, wann ihre Nachricht geöffnet wurde; Einladungs- und Prüf-Links gehen nur nach Rückfrage (N11). Bearbeiten nur durch den Absender und nur 15 Minuten lang, erneut Gesendetes kommt nie doppelt an, Links öffnen erst nach Rückfrage, Entwürfe bleiben in ihrem Chat (N12). Stumm auf Zeit, Archiv, Merken und mehrere Fotos (N13). Kontakt-Profil, Vorschau und Fotos ansehen (N14). Videos kommen vollständig an, ohne Ort und Gerät aus dem Original (N15). „Schreibt gerade“ nur, wenn beide es wollen (N16). Umfragen und Gruppen-Admins (N17). Angriffe eines Kontakts oder Servers mit veränderter Software: eingeschleuster Code, gefälschte Uhrzeit, Bild-Bomben, falsche Antworten (N18). Update-Schutz gegen veränderte, fremd
+Adressen (N9). Wichtige Änderungen fragen nach und bestätigen (N19). Sicherung der ID: ohne Code und Passwort wertlos, enthält keine Chats, meldet das alte Handy ab und geht nur einmal (N20). Englisch ändert keine Nachrichten (N21). Face ID und Fingerabdruck öffnen nur nach echter Prüfung durch das Gerät, das Passwort bleibt gültig (N22). Gedrückt gehaltene Aufnahmen werden nie ungewollt geschickt (N23). Server A bekommt nur verschlüsselte, gepolsterte Bytes, Server B nie eine Handy-Adresse, die IP-Prüfung warnt bei falscher Einrichtung, die wartende Abfrage spart Anfragen und Nachrichten kommen trotzdem schnell an (N26). Der Signaturschlüssel eines Kontakts (prüft Einmal- und Quanten-Schlüssel) steckt in Sicherheitsnummer, Prüfcodes und QR-Code: tauscht der Server ihn aus, fällt es beim Prüfen auf (N27). Notfall-Code löscht alles (N10). Fremde mit veränderter App können niemanden in Gruppen stecken, sich nicht „Kundendienst“ nennen und nicht sehen, wann ihre Nachricht geöffnet wurde; Einladungs- und Prüf-Links gehen nur nach Rückfrage (N11). Bearbeiten nur durch den Absender und nur 15 Minuten lang, erneut Gesendetes kommt nie doppelt an, Links öffnen erst nach Rückfrage, Entwürfe bleiben in ihrem Chat (N12). Stumm auf Zeit, Archiv, Merken und mehrere Fotos (N13). Kontakt-Profil, Vorschau und Fotos ansehen (N14). Videos kommen vollständig an, ohne Ort und Gerät aus dem Original (N15). „Schreibt gerade“ nur, wenn beide es wollen (N16). Umfragen und Gruppen-Admins (N17). Angriffe eines Kontakts oder Servers mit veränderter Software: eingeschleuster Code, gefälschte Uhrzeit, Bild-Bomben, falsche Antworten (N18). Update-Schutz gegen veränderte, fremd
 unterschriebene, unsignierte und ältere Versionen (U1 bis U6), auch auf einem neuen Gerät oder nach gelöschtem Speicher: dann Sperrseite statt App (U7 bis U9). Große Warnung, wenn `sw.js` ausgetauscht wird (U10). Nebenseiten wie `datenschutz.html` dürfen keine Skripte ausführen, und die gespeicherte App wird bei jedem Start mit der Unterschrift geprüft (U11 bis U13).
 
 ## 5. Für den Betreiber: echten Server abgleichen
@@ -108,7 +147,7 @@ erst danach die neue `sw.js` hochladen.
 
 - Keine unabhängige Prüfung von One Message Secret: alle Tests stammen vom Entwickler.
 - Die Server-Tests laufen auf einer Kopie aus `schema.sql`. Ob der echte Server genau diesen Code ausführt, zeigt nur `kontrolle_echter_server.sql`.
-- Metadaten: Der Server sieht, an welchen Empfänger-Code wann ein Umschlag welcher Größenstufe geht. IP-Adressen speichert One Message Secret nicht, nur einen Prüfwert mit täglich wechselndem Schlüssel für höchstens 1 Stunde (gegen Missbrauch). Die Verbindung zum Server zeigt die IP aber trotzdem; ein Relay (Oblivious HTTP), das sie verbirgt, gibt es noch nicht; was der Anbieter Supabase selbst protokolliert, lässt sich hier nicht belegen. Benachrichtigungen laufen über Apple und Google, ohne Inhalt und Absender.
+- Metadaten: Der Server sieht, an welchen Empfänger-Code wann ein Umschlag welcher Größenstufe geht. Seit Version 1.1 sieht Server B keine IP-Adresse mehr, Server A sieht sie, aber keinen Inhalt. Beide betreibt derzeit derselbe Betreiber: Gegen den Betreiber selbst schützt die Trennung nur, solange er die Protokolle beider Seiten nicht zusammenführt; gegen Angreifer, Datenlecks und Anfragen an nur einen Anbieter schützt sie. Wer beide Seiten gleichzeitig beobachtet, kann über die Uhrzeit raten (kleine zufällige Verzögerung und Tarn-Nachrichten erschweren das). Was Cloudflare und Supabase selbst protokollieren, lässt sich hier nicht belegen. Beim Öffnen lädt das Handy die App von GitHub; GitHub sieht also, dass eine IP die App nutzt, aber keine ID. Benachrichtigungen laufen über Apple und Google, ohne Inhalt und Absender.
 - Ein entsperrtes Handy, Schadsoftware oder Browser-Erweiterungen können mitlesen. Bildschirmfotos lassen sich nicht verhindern, auch nicht bei Einmal-Fotos.
 - Die App liegt direkt unter `onemessagesecretmain.github.io` (eigenes Konto, nur dieses eine Repository). Damit laufen alle Seiten dieser Adresse durch den Update-Schutz; Nebenseiten bekommen keine Skripte. Wer das GitHub-Konto übernimmt, kann aber `sw.js` selbst austauschen (siehe unten).
 - Große Umschläge (Fotos) können weiter blockiert werden, wenn jemand den Server über viele Adressen füllt. Textnachrichten gehen dann trotzdem bis zur Gesamtgrenze.

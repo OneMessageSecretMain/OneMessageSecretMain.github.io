@@ -1,5 +1,5 @@
 #!/bin/sh
-# Prüft den Server-Code von One Message auf einer frischen, leeren Datenbank.
+# Prüft den Server-Code von onemessagesecret auf einer frischen, leeren Datenbank.
 # Braucht PostgreSQL 15 oder neuer (psql, createdb). Aufruf:  sh pruefen.sh
 # Verbindung über die üblichen Variablen PGHOST, PGPORT, PGUSER.
 set -e

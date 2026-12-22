@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""onemessagesecret: Nachweis-Tests für die App.
+"""onemessagesecret: Nachweis-Tests für die App (Version 1.1: über Server A und B).
 
 Startet die echte App (index.html) in zwei bis drei Browsern und lässt sie gegen den
 ECHTEN Server-Code laufen: schema.sql wird in eine frische PostgreSQL-Datenbank geladen,
@@ -18,7 +18,6 @@ from playwright.sync_api import sync_playwright
 HIER = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HIER, ".."))
 SCHEMA = os.path.join(HIER, "schema.sql")
-SERVER = re.search(r'const URL_BASE="(https://[^"]+)/rest/v1/"', open(os.path.join(APP, "index.html"), encoding="utf-8").read()).group(1)
 PORT = 8799
 PW = "geheim123"
 ERG = []          # (Nr, Aussage, ok, Info)
@@ -28,54 +27,16 @@ HINWEISE = []     # Beobachtungen ohne Bewertung
 def pruef(nr, aussage, ok, info=""):
     ERG.append((nr, aussage, bool(ok), info)); print(("BESTANDEN" if ok else "FEHLER   "), nr, aussage, ("  [" + info + "]") if info and not ok else "", flush=True)
 
-# ---------------- Server: frische Datenbank mit schema.sql ----------------
-DBNAME = "onemessage_app_nachweis"
-subprocess.run(["dropdb", "--if-exists", DBNAME], capture_output=True)
-subprocess.run(["createdb", DBNAME], check=True)
-conn = psycopg.connect(dbname=DBNAME, autocommit=True)
-conn.execute("""do $$ begin
-  if not exists (select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
-  if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
-  if not exists (select 1 from pg_roles where rolname='service_role') then create role service_role nologin; end if;
-end $$""")
-for _t in ("tables", "sequences", "functions"):  # wie bei Supabase
-    conn.execute(f"alter default privileges in schema public grant all on {_t} to anon, authenticated, service_role")
-subprocess.run(["psql", "-q", "-X", "-v", "ON_ERROR_STOP=1", "-d", DBNAME, "-f", SCHEMA], check=True, capture_output=True)
-SIG = {}
-for name, args, types, retset, rett in conn.execute("""select proname, coalesce(proargnames, '{}'), string_to_array(oidvectortypes(proargtypes), ', '),
-    proretset, prorettype::regtype::text from pg_proc where pronamespace = 'public'::regnamespace"""):
-    SIG[name] = (dict(zip(args, types)), retset, rett)
-lock = threading.Lock()
-
-def rpc(name, args):
-    """Wie PostgREST: Funktion als Rolle anon ausführen, Ergebnis als JSON."""
-    if name not in SIG: return 404, {"message": "Could not find the function public." + name}
-    typen, retset, rett = SIG[name]
-    teile, werte = [], []
-    for k, v in args.items():
-        t = typen.get(k, "text")
-        teile.append(f"{k} => %s::{t}")
-        werte.append(json.dumps(v) if t in ("jsonb", "json") else v)
-    aufruf = f"public.{name}({', '.join(teile)})"
-    if retset: sql = f"select coalesce(json_agg(t), '[]'::json) from {aufruf} t"
-    elif rett == "void": sql = f"select {aufruf}"
-    else: sql = f"select to_json({aufruf})"
-    with lock:
-        try:
-            with conn.transaction():
-                conn.execute("set local role anon")
-                conn.execute("select set_config('request.headers', '{}', true)")
-                row = conn.execute(sql, werte).fetchone()
-            return 200, (None if rett == "void" and not retset else row[0])
-        except psycopg.errors.InsufficientPrivilege as e:
-            return 404, {"message": "Could not find the function public." + name}
-        except Exception as e:
-            return 400, {"message": str(e).split("\n")[0]}
-
-def db(sql, *w):
-    with lock:
-        cur = conn.execute(sql, w)
-        return cur.fetchall() if cur.description else []
+# ---------------- Server: Server A + B + Datenbank (Version 1.1) ----------------
+# Die App spricht nur mit Server A (vermittler.js). Der reicht verschlüsselt an Server B (gateway.ts) weiter,
+# und der ruft die Funktionen aus schema.sql auf. Alles läuft hier lokal und echt (siehe testserver.py).
+sys.path.insert(0, HIER)
+import testserver, umschlag
+ST = testserver.Stapel("onemessage_app_nachweis", SCHEMA, app_origin=f"http://localhost:{PORT}")
+def rpc(name, args): return ST.rpc(name, args, {})
+db = ST.db
+SERVER = "https://server-b.test"   # nur ein Name für die Mitschrift: was Server B entschlüsselt bekommt
+IPS = {}
 
 # ---------------- Webserver für die App ----------------
 # Der Update-Schutz (sw.js mit Schlüssel) wird in update_nachweis.py geprüft. Hier läuft sw.js ohne Schlüssel,
@@ -85,8 +46,19 @@ SW_TEST = re.sub(r"const KEYS=\[.*?\];", "const KEYS=[];", open(os.path.join(APP
 class H(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 WEB = tempfile.mkdtemp()
-for f in ("index.html", "manifest.json"):
+for f in ("manifest.json",):
     if os.path.exists(os.path.join(APP, f)): shutil.copy(os.path.join(APP, f), WEB)
+# Für die Prüfung werden NUR die Adresse von Server A und der öffentliche Schlüssel von Server B gegen die
+# Werte des lokalen Nachbaus getauscht (die echten privaten Schlüssel hat niemand außer dem Betreiber).
+# Danach werden die Prüfsummen der Skripte neu berechnet, sonst würde die CSP sie blockieren.
+_h = open(os.path.join(APP, "index.html"), encoding="utf-8").read()
+RELAY_ECHT = re.search(r'const RELAY="([^"]+)";', _h).group(1)
+_h = _h.replace(f'const RELAY="{RELAY_ECHT}";', f'const RELAY="{ST.RELAY}";', 1)
+_h, _n = re.subn(r'const GW_KID=\d+,GW_PKB=Uint8Array\.from\(atob\("[A-Za-z0-9_-]+"', f'const GW_KID={ST.pub["kid"]},GW_PKB=Uint8Array.from(atob("{ST.pub["x"]}"', _h); assert _n == 1
+_h = _h.replace(f"connect-src {RELAY_ECHT} 'self';", f"connect-src {ST.RELAY} 'self';", 1)
+_bl = re.findall(r"<script>(.*?)</script>", _h, re.S)
+_h = re.sub(r"script-src (?:'sha256-[A-Za-z0-9+/=]+' ?)+'wasm-unsafe-eval';", "script-src " + " ".join("'sha256-" + base64.b64encode(hashlib.sha256(x.encode()).digest()).decode() + "'" for x in _bl) + " 'wasm-unsafe-eval';", _h, count=1)
+open(os.path.join(WEB, "index.html"), "w", encoding="utf-8").write(_h)
 open(os.path.join(WEB, "sw.js"), "w", encoding="utf-8").write(SW_TEST)
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), functools.partial(H, directory=WEB))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -95,19 +67,28 @@ _csp = re.search(r'http-equiv="Content-Security-Policy" content="([^"]*)"', open
 _ss = re.search(r"script-src ([^;]*)", _csp).group(1)
 pruef("N24.1", "Strenge CSP: nur Skripte mit bekannter Prüfsumme, kein 'unsafe-inline', kein fremder Server", "'unsafe-inline'" not in _ss and "'sha256-" in _ss and "http" not in _ss and "default-src 'none'" in _csp)
 
-def route(r):
-    url = r.request.url
-    if "/functions/v1/" in url: return r.fulfill(status=200, content_type="application/json", body='{"sent":0}')
-    name = url.rsplit("/", 1)[1].split("?")[0]
-    status, res = rpc(name, json.loads(r.request.post_data or "{}"))
-    r.fulfill(status=status, content_type="application/json", body="" if res is None else json.dumps(res))
+ROH = []          # was Server A wirklich bekommt: (Browser, Bytes)
+EINGRIFF = {}     # Browser -> Funktion(inhalt, antwort) für Prüfungen mit Funkloch oder bösem Server
+def route_fuer(name):
+    def route(r):
+        roh = r.request.post_data_buffer or b""
+        ROH.append((name, roh))
+        try: inhalt, antwort = umschlag.oeffnen(ST.priv, roh)
+        except Exception: return r.continue_()
+        f = inhalt.get("f", "")
+        ziel = SERVER + ("/functions/v1/notify" if f == "@notify" else "/gateway/herkunft" if f == "@herkunft" else "/rest/v1/rpc/" + f)
+        NETZ.append((name, ziel, json.dumps(inhalt.get("a"))))
+        if name in EINGRIFF and EINGRIFF[name](r, inhalt, antwort): return
+        # Cloudflare trägt die Adresse des Handys ein; hier bekommt jeder Browser eine eigene Test-Adresse.
+        r.continue_(headers={**r.request.headers, "cf-connecting-ip": IPS.setdefault(name, f"10.11.0.{len(IPS) + 1}")})
+    return route
 
 FEHLER = []
 def browser(b, name):
     ctx = b.new_context(viewport={"width": 390, "height": 844})
-    ctx.route(SERVER + "/**", route)
+    ctx.route(ST.RELAY + "/r/*", route_fuer(name))
 
-    ctx.on("request", lambda q: NETZ.append((name, q.url, q.post_data or "")))
+    ctx.on("request", lambda q: None if q.url.startswith(ST.RELAY) else NETZ.append((name, q.url, q.post_data or "")))
     p = ctx.new_page()
     p.on("pageerror", lambda e: FEHLER.append(f"{name}: {e}"))
     return ctx, p
@@ -183,6 +164,10 @@ with sync_playwright() as pw:
     A.fill("#friend", idb); A.click("#add button"); warte(A, "open&&open.id===%r&&open.keys&&!!open.keys[%r]" % (idb, idb))
     erste = "ERSTE-" + secrets.token_hex(4)
     sag(A, erste)
+    for _ in range(40):  # Version 1.1: erst warten, bis die erste Nachricht wirklich unterwegs ist (Verschlüsselung für Server B)
+        if any(x[0] == "A" and x[1].endswith("/inbox_put2") for x in NETZ): break
+        A.wait_for_timeout(250)
+    A.wait_for_timeout(500)
     vorher = sum(1 for x in NETZ if x[0] == "A" and x[1].endswith("/inbox_put2"))
     zweite = "ZWEITE-" + secrets.token_hex(4)
     try: A.evaluate("post(open,%r)" % zweite)
@@ -388,8 +373,8 @@ with sync_playwright() as pw:
     pruef("N12.3", "Ein Fremder kann mit „Bearbeiten“ keine zweite Nachricht einschleusen", "Erste Nachricht" in alle and "getarnt" not in alle)
 
     sperre = lambda r: r.abort()
-    A.context.route(SERVER + "/rest/v1/rpc/*", sperre); sag(A, "Im Funkloch geschrieben")
-    weg = warte(A, "$('msgs').innerText.includes('Nicht gesendet')"); A.context.unroute(SERVER + "/rest/v1/rpc/*", sperre)
+    EINGRIFF["A"] = lambda r, i, a: (r.abort(), True)[1]; sag(A, "Im Funkloch geschrieben")
+    weg = warte(A, "$('msgs').innerText.includes('Nicht gesendet')"); EINGRIFF.pop("A")
     u4 = A.evaluate(hol % "Im Funkloch")
     wieder = "(()=>{selected=[...open.bubbles.values()].find(e=>e.rec.u===%r);return %s})()"
     sichtbar = A.evaluate(wieder % (u4, "stuck(selected.rec)"))
@@ -557,13 +542,16 @@ with sync_playwright() as pw:
     pruef("N18.4", "Winziges Bild mit riesigen Maßen wird nicht gezeichnet, normale Bilder schon; überlange Texte werden gekürzt",
           da and A.evaluate("![...document.querySelectorAll('#msgs img')].some(x=>x.naturalWidth>4096)&&$('msgs').innerText.includes('Foto lässt sich nicht anzeigen')&&[...document.querySelectorAll('#msgs .msg.pic img')].some(x=>x.naturalWidth===64)&&[...open.bubbles.values()].every(e=>e.rec.text.startsWith('\\u0000')||e.rec.text.length<8100)"))
     import random; random.seed(3); muell = [None, [], {}, "", X1, 0, -1, True, [None], [{}], [{"id": 1}], [{"id": "a", "env": X1}], [{"id": 1, "env": "A" * 2856}], {"ik": X1, "sk": X1, "k": X1, "s": X1}, {"pk": X1, "sig": X1}, [{"id": n, "env": None} for n in range(50)]]
-    def boese(r):
-        if random.random() < .35: return r.fulfill(status=random.choice([400, 401, 404, 500, 503]), content_type="application/json", body=J({"message": X1 + " Anmeldung fehlgeschlagen"}))
-        r.fulfill(status=200, content_type="application/json", body=J(random.choice(muell)))
-    A.context.route(SERVER + "/rest/v1/rpc/*", boese)
+    # Böser Server B: antwortet richtig verschlüsselt, aber mit Unsinn und Angriffen.
+    CORS = {"Access-Control-Allow-Origin": f"http://localhost:{PORT}"}
+    def boese(r, inhalt, antwort):
+        if random.random() < .35: body = antwort(random.choice([400, 401, 404, 500, 503]), J({"message": X1 + " Anmeldung fehlgeschlagen"}))
+        else: body = antwort(200, J(random.choice(muell)))
+        r.fulfill(status=200, headers=CORS, content_type="application/octet-stream", body=body); return True
+    EINGRIFF["A"] = boese
     for _ in range(4):
         for e in ("home()", "chat(%r).catch(()=>0)" % idb, "post(open,'Im Sturm').catch(()=>0)", "addContact('ABCD2345').catch(()=>0)", "poll()", "pqReady().catch(()=>0)", "keysUp().catch(()=>0)", "touch(true)"): A.evaluate("()=>{%s}" % e); A.wait_for_timeout(300)
-    A.wait_for_timeout(3000); heil = A.evaluate("window.PWN===0&&!!me.verified[%r]&&!!me.contacts[%r]&&me.id===%r" % (idb, idb, ida)); A.context.unroute(SERVER + "/rest/v1/rpc/*", boese)
+    A.wait_for_timeout(3000); heil = A.evaluate("window.PWN===0&&!!me.verified[%r]&&!!me.contacts[%r]&&me.id===%r" % (idb, idb, ida)); EINGRIFF.pop("A")
     A.evaluate("$('gone').hidden=true;home()"); A.evaluate("chat(%r)" % idb); A.wait_for_timeout(3000); sag(A, "Nach dem Sturm"); weiter = warte(B, "$('msgs').innerText.includes('Nach dem Sturm')", 40)
     A.evaluate("$('gone').hidden=false;$('gonego').click()"); A.wait_for_timeout(400); fragt = A.is_visible("#cfin"); A.click("#cfno"); A.evaluate("$('gone').hidden=true")
     pruef("N18.5", "Ein bösartiger Server kann die App nicht übernehmen, keine Schlüssel austauschen und nichts ohne Rückfrage löschen; danach geht alles normal weiter", heil and weiter and fragt and A.evaluate("!!localStorage.getItem(STORE)"), f"{heil} {weiter} {fragt}")
@@ -609,7 +597,7 @@ with sync_playwright() as pw:
     pruef("N20.1", "Die Sicherung braucht das Passwort, verrät von außen nichts und enthält weder Chats noch laufende Sitzungen",
           ohne and len(code) == 19 and ida.encode() not in datei and idp.encode() not in datei and (len(datei) - 51) % 65536 == 0 and "contacts" in drin[0] and not {"sess", "q", "panic", "drafts", "reacts"} & set(drin[0]) and not drin[1], f"{ohne} {len(datei)} {drin[1]}")
     # Danach weiter benutzt: viele Anmeldungen später und mit neuem Quanten-Schlüssel
-    tip = P.evaluate("(async()=>{const c=me.chain;c.idx-=150;save();return chainAt(c,c.idx)})()"); conn.execute("update public.users set chain_tip=%s where id=%s", (tip, P.evaluate("mySid")))
+    tip = P.evaluate("(async()=>{const c=me.chain;c.idx-=150;save();return chainAt(c,c.idx)})()"); ST.db("update public.users set chain_tip=%s where id=%s", tip, P.evaluate("mySid"))
     P.evaluate("(async()=>{me.pq.at=0;await pqReady();await shareProfile(await pair(%r))})()" % ida); P.wait_for_timeout(1500)
     pfad = os.path.join(WEB, "..", f"om_sicherung_{os.getpid()}.onemessage"); open(pfad, "wb").write(datei)
     def holen(s, c):
@@ -624,8 +612,12 @@ with sync_playwright() as pw:
     raus = "Anmeldung" in P.evaluate("api('inbox_take',auth()).then(()=>'geht noch',e=>e.message)")
     pruef("N20.3", "Danach schreiben beide normal weiter, ohne neue Prüfung, und das alte Handy ist abgemeldet", hin and her and raus and A.evaluate("trustLoose(%r)" % idp), f"{hin} {her} {raus}")
     _, R = browser(b, "R"); holen(R, code); R.fill("#pin", "neues-Passwort-7"); R.click("#unlock .main"); R.wait_for_selector("#home:not([hidden])", timeout=60000)
+    # Version 1.1: Das Durchprobieren der alten Kette stößt an die echte Anmelde-Grenze (60 in 10 Minuten pro Adresse).
+    # Wie im echten Leben später aus einem anderen Netz weiter: neue Test-Adresse für R.
+    warte(R, "!authP", 120); IPS["R"] = "10.11.1.99"
     R.evaluate("(()=>{me.rs.j=129;reauth().catch(()=>{})})()"); tot = warte(R, "!!(me.rs&&me.rs.dead)", 40)
-    pruef("N20.4", "Dieselbe Sicherung ein zweites Mal: Sie wird abgelehnt und stört das neue Handy nicht", tot and Q.evaluate("api('inbox_take',auth()).then(()=>true,()=>false)"))
+    qok = Q.evaluate("api('inbox_take',auth()).then(()=>true,e=>e.message)")
+    pruef("N20.4", "Dieselbe Sicherung ein zweites Mal: Sie wird abgelehnt und stört das neue Handy nicht", tot and qok is True, f"{tot} {qok} {R.evaluate('JSON.stringify(me.rs||null)')[:200]}")
     os.remove(pfad)
 
     # ---------- N21 Sprache ----------
@@ -654,6 +646,51 @@ with sync_playwright() as pw:
     weg = F.evaluate("(async()=>{const c=newCode(16);await makeBackup(c);return SAVE_OFF.has('bio')})()")
     pruef("N22.2", "Abgelehnte Prüfung oder veränderter Umschlag: Die App bleibt zu, das Passwort geht weiter. In die Sicherung kommt der Umschlag nicht", zu1 and zu2 and weg, f"{zu1} {zu2} {weg}")
 
+    # ---------- N26 Version 1.1: Server A und B ----------
+    sids = [r[0] for r in db("select id from public.users")]
+    groessen_ok = {7 + 32 + 16 + n for n in (1024, 4096, 16384, 65536, 262144)}
+    pruef("N26.1", "Server A bekommt von der App nur verschlüsselte, gepolsterte Bytes: keine ID, kein Server-Code, keine Funktion, feste Größen",
+          ROH and not any(x.encode() in r for _, r in ROH for x in [ida, idb, "inbox_put2", "p_env", "p_token"] + sids)
+          and all(len(r) in groessen_ok or (len(r) - 55) % 262144 == 0 for _, r in ROH), f"{len(ROH)} Anfragen")
+    pruef("N26.2", "Server B hat während des ganzen Tests keine einzige Handy-Adresse gesehen (nicht in Kopfzeilen, nicht im Inhalt)",
+          IPS and not any(ip in json.dumps(k) or ip.encode() in bd for _, k, bd in testserver.LOG for ip in IPS.values()), str(IPS))
+    pruef("N26.3", "IP-Prüfung beim Start: läuft automatisch, und bei richtiger Einrichtung erscheint keine Warnung",
+          any(x[1].endswith("/gateway/herkunft") for x in NETZ) and A.evaluate("ipChecked&&!document.getElementById('ipwarn')"))
+    def leck(r, inhalt, antwort):
+        if inhalt.get("f") != "@herkunft": return False
+        r.fulfill(status=200, content_type="application/octet-stream", body=antwort(200, J({"seen": ["10.11.0.99"]})),
+                  headers={"Access-Control-Allow-Origin": f"http://localhost:{PORT}", "Access-Control-Expose-Headers": "x-om-du", "x-om-du": "10.11.0.99"})
+        return True
+    EINGRIFF["W"] = leck
+    _, W = browser(b, "W"); anlegen(W); warnt = warte(W, "!!document.getElementById('ipwarn')&&document.getElementById('ipwarn').innerText.includes('IP-Adresse')", 20)
+    pruef("N26.4", "Ist Server A falsch eingerichtet (Server B sieht die echte IP), zeigt die App sofort eine dauerhafte Warnung", warnt)
+    W.context.close(); EINGRIFF.pop("W")
+    B.evaluate("home()"); B.wait_for_timeout(2000); n0 = len(NETZ); r0 = sum(1 for x in ROH if x[0] == "B"); t0 = time.time()
+    B.wait_for_timeout(60000)
+    dauer = time.time() - t0; abrufe = sum(1 for x in NETZ[n0:] if x[0] == "B" and x[1].endswith("/inbox_take")); alle = sum(1 for x in ROH if x[0] == "B") - r0
+    pro_stunde = round(alle * 3600 / dauer)
+    HINWEISE.append(f"Gratis-Grenzen: Eine offene, ruhige App macht {alle} Anfragen in {round(dauer)} s, also etwa {pro_stunde} pro Stunde "
+                    f"(davon {abrufe} Abrufe). Cloudflare: 100.000 pro Tag; Supabase: 500.000 Aufrufe pro Monat = etwa 16.600 pro Tag "
+                    f"-> etwa {16600 // max(pro_stunde, 1)} Stunden offene App pro Tag für alle zusammen.")
+    pruef("N26.5", "Wartende Abfrage: eine ruhige App fragt höchstens 4-mal pro Minute ab (vorher etwa 20-mal) und bleibt unter 300 Anfragen pro Stunde",
+          abrufe <= 4 and pro_stunde <= 300, f"{abrufe} Abrufe, {alle} Anfragen, {pro_stunde}/h")
+    A.evaluate("home()"); A.evaluate("chat(%r)" % idb); A.wait_for_timeout(1500)
+    B.evaluate("chat(%r)" % ida); B.wait_for_timeout(4000); t0 = time.time(); sag(A, "Schnell da?"); schnell = warte(B, "$('msgs').innerText.includes('Schnell da?')", 15); dt = time.time() - t0
+    pruef("N26.6", "Trotz Warten beim Server kommen Nachrichten schnell an (unter 5 Sekunden)", schnell and dt < 5, f"{dt:.1f} s")
+
+    # ---------- N27 Version 1.1: Signaturschlüssel in der Sicherheitsnummer ----------
+    tausch = A.evaluate("""(async()=>{const sid=await serverId(%r),k0=JSON.stringify(me.olmc[%r]);
+      const a=await keyInfo(%r,sid),qa=await keyFp(keyStrOf(%r,me.olmc[%r]));
+      me.olmc={...me.olmc,[%r]:{...me.olmc[%r],sk:acct.signing_key()}};   // Server hätte einen fremden Signaturschlüssel untergeschoben
+      const b=await keyInfo(%r,sid),qb=await keyFp(keyStrOf(%r,me.olmc[%r]));
+      me.olmc={...me.olmc,[%r]:JSON.parse(k0)};
+      return a.fp!==b.fp&&a.inn!==b.inn&&a.out!==b.out&&qa!==qb})()""" % ((idb,) * 11))
+    pruef("N27.1", "Tauscht der Server nur den Signaturschlüssel aus (für Einmal- und Quanten-Schlüssel), ändern sich Sicherheitsnummer, Prüfcodes und QR-Fingerabdruck: das fällt beim Prüfen auf", tausch)
+    beide = A.evaluate("keyInfo(%r,null).then(k=>k.fp)" % idb) == B.evaluate("keyInfo(%r,null).then(k=>k.fp)" % ida)
+    pruef("N27.2", "Die Sicherheitsnummer ist auf beiden Handys gleich (mit Signaturschlüssel)", beide)
+    alt = B.evaluate("(async()=>{me.fpv=1;me.verified={...me.verified,XXXXXXXX:'alt'};save();clearTimeout(timer);await poll();return me.fpv===2&&!me.verified.XXXXXXXX})()")
+    pruef("N27.3", "Beim ersten Start von 1.1 werden alte Prüfungen (ohne Signaturschlüssel) einmal zurückgesetzt, mit Hinweis statt falschem Alarm", alt)
+
     # ---------- N23 Sprachnachricht mit Gedrückthalten ----------
     A.evaluate("home()"); A.evaluate("chat(%r)" % idb); A.wait_for_timeout(1200); A.evaluate("$('text').value=''"); A.wait_for_timeout(300)
     A.evaluate("""()=>{const x=new AudioContext();navigator.mediaDevices.getUserMedia=async()=>{const o=x.createOscillator(),d=x.createMediaStreamDestination();o.connect(d);o.start();return d.stream}}""")
@@ -680,7 +717,7 @@ with sync_playwright() as pw:
     pruef("N0.1", "Keine Programmfehler im Browser während des Tests", not FEHLER, "; ".join(FEHLER)[:300])
     b.close()
 
-srv.shutdown(); shutil.rmtree(WEB, ignore_errors=True); conn.close(); subprocess.run(["dropdb", DBNAME], capture_output=True)
+srv.shutdown(); shutil.rmtree(WEB, ignore_errors=True); ST.stop()
 ok = sum(1 for e in ERG if e[2])
 with open(os.path.join(HIER, "bericht_app.md"), "w", encoding="utf-8") as f:
     f.write("# onemessagesecret: Nachweis App\n\n")
