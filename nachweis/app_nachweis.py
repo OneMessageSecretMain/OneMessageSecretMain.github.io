@@ -1,0 +1,690 @@
+#!/usr/bin/env python3
+"""onemessagesecret: Nachweis-Tests für die App.
+
+Startet die echte App (index.html) in zwei bis drei Browsern und lässt sie gegen den
+ECHTEN Server-Code laufen: schema.sql wird in eine frische PostgreSQL-Datenbank geladen,
+jede Server-Anfrage der App wird dort als Rolle "anon" ausgeführt (wie bei Supabase).
+Alles, was die App an den Server schickt, wird mitgeschnitten und geprüft.
+
+Aufruf:  python3 app_nachweis.py [Ordner mit index.html]
+Braucht: Python 3.10+, playwright (pip install playwright; playwright install chromium),
+         psycopg (pip install "psycopg[binary]"), PostgreSQL 15+ (PGHOST/PGPORT/PGUSER).
+Ergebnis: Ausgabe hier und Datei bericht_app.md.
+"""
+import base64, functools, hashlib, http.server, json, os, re, secrets, shutil, subprocess, sys, tempfile, threading, time
+import psycopg
+from playwright.sync_api import sync_playwright
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+APP = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HIER, ".."))
+SCHEMA = os.path.join(HIER, "schema.sql")
+SERVER = re.search(r'const URL_BASE="(https://[^"]+)/rest/v1/"', open(os.path.join(APP, "index.html"), encoding="utf-8").read()).group(1)
+PORT = 8799
+PW = "geheim123"
+ERG = []          # (Nr, Aussage, ok, Info)
+NETZ = []         # alle Anfragen: (Browser, URL, Inhalt)
+HINWEISE = []     # Beobachtungen ohne Bewertung
+
+def pruef(nr, aussage, ok, info=""):
+    ERG.append((nr, aussage, bool(ok), info)); print(("BESTANDEN" if ok else "FEHLER   "), nr, aussage, ("  [" + info + "]") if info and not ok else "", flush=True)
+
+# ---------------- Server: frische Datenbank mit schema.sql ----------------
+DBNAME = "onemessage_app_nachweis"
+subprocess.run(["dropdb", "--if-exists", DBNAME], capture_output=True)
+subprocess.run(["createdb", DBNAME], check=True)
+conn = psycopg.connect(dbname=DBNAME, autocommit=True)
+conn.execute("""do $$ begin
+  if not exists (select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
+  if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
+  if not exists (select 1 from pg_roles where rolname='service_role') then create role service_role nologin; end if;
+end $$""")
+for _t in ("tables", "sequences", "functions"):  # wie bei Supabase
+    conn.execute(f"alter default privileges in schema public grant all on {_t} to anon, authenticated, service_role")
+subprocess.run(["psql", "-q", "-X", "-v", "ON_ERROR_STOP=1", "-d", DBNAME, "-f", SCHEMA], check=True, capture_output=True)
+SIG = {}
+for name, args, types, retset, rett in conn.execute("""select proname, coalesce(proargnames, '{}'), string_to_array(oidvectortypes(proargtypes), ', '),
+    proretset, prorettype::regtype::text from pg_proc where pronamespace = 'public'::regnamespace"""):
+    SIG[name] = (dict(zip(args, types)), retset, rett)
+lock = threading.Lock()
+
+def rpc(name, args):
+    """Wie PostgREST: Funktion als Rolle anon ausführen, Ergebnis als JSON."""
+    if name not in SIG: return 404, {"message": "Could not find the function public." + name}
+    typen, retset, rett = SIG[name]
+    teile, werte = [], []
+    for k, v in args.items():
+        t = typen.get(k, "text")
+        teile.append(f"{k} => %s::{t}")
+        werte.append(json.dumps(v) if t in ("jsonb", "json") else v)
+    aufruf = f"public.{name}({', '.join(teile)})"
+    if retset: sql = f"select coalesce(json_agg(t), '[]'::json) from {aufruf} t"
+    elif rett == "void": sql = f"select {aufruf}"
+    else: sql = f"select to_json({aufruf})"
+    with lock:
+        try:
+            with conn.transaction():
+                conn.execute("set local role anon")
+                conn.execute("select set_config('request.headers', '{}', true)")
+                row = conn.execute(sql, werte).fetchone()
+            return 200, (None if rett == "void" and not retset else row[0])
+        except psycopg.errors.InsufficientPrivilege as e:
+            return 404, {"message": "Could not find the function public." + name}
+        except Exception as e:
+            return 400, {"message": str(e).split("\n")[0]}
+
+def db(sql, *w):
+    with lock:
+        cur = conn.execute(sql, w)
+        return cur.fetchall() if cur.description else []
+
+# ---------------- Webserver für die App ----------------
+# Der Update-Schutz (sw.js mit Schlüssel) wird in update_nachweis.py geprüft. Hier läuft sw.js ohne Schlüssel,
+# damit die unsignierte Test-Umgebung nicht von der Sperrseite aufgehalten wird.
+SW_TEST = re.sub(r"const KEYS=\[.*?\];", "const KEYS=[];", open(os.path.join(APP, "sw.js"), encoding="utf-8").read(), count=1, flags=re.S)
+
+class H(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+WEB = tempfile.mkdtemp()
+for f in ("index.html", "manifest.json"):
+    if os.path.exists(os.path.join(APP, f)): shutil.copy(os.path.join(APP, f), WEB)
+open(os.path.join(WEB, "sw.js"), "w", encoding="utf-8").write(SW_TEST)
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), functools.partial(H, directory=WEB))
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+URL = f"http://localhost:{PORT}/index.html"
+_csp = re.search(r'http-equiv="Content-Security-Policy" content="([^"]*)"', open(os.path.join(APP, "index.html"), encoding="utf-8").read()).group(1)
+_ss = re.search(r"script-src ([^;]*)", _csp).group(1)
+pruef("N24.1", "Strenge CSP: nur Skripte mit bekannter Prüfsumme, kein 'unsafe-inline', kein fremder Server", "'unsafe-inline'" not in _ss and "'sha256-" in _ss and "http" not in _ss and "default-src 'none'" in _csp)
+
+def route(r):
+    url = r.request.url
+    if "/functions/v1/" in url: return r.fulfill(status=200, content_type="application/json", body='{"sent":0}')
+    name = url.rsplit("/", 1)[1].split("?")[0]
+    status, res = rpc(name, json.loads(r.request.post_data or "{}"))
+    r.fulfill(status=status, content_type="application/json", body="" if res is None else json.dumps(res))
+
+FEHLER = []
+def browser(b, name):
+    ctx = b.new_context(viewport={"width": 390, "height": 844})
+    ctx.route(SERVER + "/**", route)
+
+    ctx.on("request", lambda q: NETZ.append((name, q.url, q.post_data or "")))
+    p = ctx.new_page()
+    p.on("pageerror", lambda e: FEHLER.append(f"{name}: {e}"))
+    return ctx, p
+
+def warte(p, js, sek=40):
+    for _ in range(sek * 4):
+        try:
+            if p.evaluate(js): return True
+        except Exception: pass
+        p.wait_for_timeout(250)
+    return False
+
+def anlegen(p):
+    p.goto(URL); p.click("#start"); p.fill("#pin1", PW); p.fill("#pin2", PW); p.click("#create .main")
+    p.wait_for_selector("#home:not([hidden])", timeout=90000)
+    p.evaluate("$('welcome')&&($('welcome').hidden=true)")
+    return p.evaluate("me.id")
+
+def sag(p, text):
+    p.fill("#text", text); p.evaluate("$('send').requestSubmit()"); p.wait_for_timeout(600)
+
+def blasen(p): return p.evaluate("[...document.querySelectorAll('#msgs .msg')].map(m=>m.innerText)")
+
+def gegenseitig_pruefen(A, B, ida, idb):
+    """A zeigt den Prüf-QR-Code, B scannt ihn (wie beim Treffen)."""
+    A.evaluate("chat(%r)" % idb); A.wait_for_timeout(800)
+    A.evaluate("info(true)"); A.click("#vqrshow")
+    code = A.evaluate("(()=>{const [t,v]=Object.entries(me.vlinks).find(([,v])=>v.qr);return ['OM1',t,v.k,me.id,open.id,open.keys[open.id].out.replace(/-/g,'')].join('.')})()")
+    A.click("#qrclose"); A.evaluate("info(false)")
+    B.evaluate("handleScan(%r)" % code)
+    return code
+
+GERAET_DUMP = """async()=>{
+  const b64=v=>{const u=new Uint8Array(v.buffer||v);let s='';for(let i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);return btoa(s)};
+  const enc=(k,v)=>(v instanceof ArrayBuffer||ArrayBuffer.isView(v))?b64(v):v;
+  const out=[JSON.stringify(Object.fromEntries(Object.entries(localStorage)))];
+  for(const d of await indexedDB.databases()){
+    const db=await new Promise((r,j)=>{const q=indexedDB.open(d.name);q.onsuccess=()=>r(q.result);q.onerror=j});
+    for(const s of db.objectStoreNames){
+      const st=db.transaction(s).objectStore(s);
+      const keys=await new Promise(r=>{const q=st.getAllKeys();q.onsuccess=()=>r(q.result)});
+      const vals=await new Promise(r=>{const q=db.transaction(s).objectStore(s).getAll();q.onsuccess=()=>r(q.result)});
+      out.push(JSON.stringify({store:s,keys,vals},enc));
+    }
+    db.close();
+  }
+  return out.join('\\n');
+}"""
+
+def kommt_vor(text, geheim):
+    """Klartext, Base64 und URL-codiert."""
+    varianten = {geheim, base64.b64encode(geheim.encode()).decode().rstrip("="), geheim.encode().hex()}
+    return any(v in text for v in varianten)
+
+with sync_playwright() as pw:
+    b = pw.chromium.launch(**({"executable_path": os.environ["OM_CHROME"]} if os.environ.get("OM_CHROME") else {}))
+    ca, A = browser(b, "A"); cb, B = browser(b, "B")
+    ida = anlegen(A); idb = anlegen(B)
+    print("Angelegt: A =", ida, " B =", idb, flush=True)
+
+    # ---------- N1 Server kennt keine sichtbare ID ----------
+    an_server = [x for x in NETZ if x[1].startswith(SERVER)]
+    pruef("N1.1", "Die sichtbaren IDs gehen nie an den Server (nur abgeleitete 64-stellige Codes)",
+          not any(i in x[2] or i in x[1] for x in an_server for i in (ida, idb)))
+    sids = [r[0] for r in db("select id from public.users")]
+    pruef("N1.2", "Der Server speichert pro Nutzer nur einen 64-stelligen Code statt der ID",
+          len(sids) == 2 and all(re.fullmatch(r"[0-9a-f]{64}", s) for s in sids))
+
+    # ---------- N2 Erst-Kontakt ----------
+    A.click("[data-go=contacts]"); A.evaluate("openAdd&&openAdd()"); A.evaluate("$('newcontact').open=true")
+    A.fill("#friend", idb); A.click("#add button"); warte(A, "open&&open.id===%r&&open.keys&&!!open.keys[%r]" % (idb, idb))
+    erste = "ERSTE-" + secrets.token_hex(4)
+    sag(A, erste)
+    vorher = sum(1 for x in NETZ if x[0] == "A" and x[1].endswith("/inbox_put2"))
+    zweite = "ZWEITE-" + secrets.token_hex(4)
+    try: A.evaluate("post(open,%r)" % zweite)
+    except Exception: pass
+    A.wait_for_timeout(1500)
+    nachher = sum(1 for x in NETZ if x[0] == "A" and x[1].endswith("/inbox_put2"))
+    B.wait_for_timeout(3000); B.evaluate("home()")
+    warte(B, "Object.keys(me.pending||{}).length>0||Object.keys(me.contacts||{}).length>0", 30)
+    B.evaluate("chat(%r)" % ida); B.wait_for_timeout(1500)
+    tb = " ".join(blasen(B))
+    pruef("N2.1", "Ein Fremder kann genau eine Text-Nachricht schicken", erste in tb)
+    pruef("N2.2", "Eine zweite Nachricht an einen ungeprüften Kontakt wird nicht verschickt",
+          zweite not in tb and nachher == vorher, f"Umschläge vorher {vorher}, nachher {nachher}")
+
+    # ---------- N3 Mittelsmann: Server tauscht Schlüssel aus, bevor C den Kontakt hinzufügt ----------
+    cc, C = browser(b, "C"); idc = anlegen(C)
+    cm, M = browser(b, "M"); idm = anlegen(M)   # M = Angreifer
+    sid_b = C.evaluate("serverId(%r)" % idb); sid_m = M.evaluate("serverId(%r)" % idm)
+    echt_b = db("select public_key from public.users where id=%s", sid_b)[0][0]
+    echt_olm = db("select ik, sk from public.olm_ids where user_id=%s", sid_b)[0]
+    db("update public.users set public_key=(select public_key from public.users where id=%s) where id=%s", sid_m, sid_b)
+    db("update public.olm_ids set ik=m.ik, sk=m.sk from public.olm_ids m where m.user_id=%s and olm_ids.user_id=%s", sid_m, sid_b)
+    C.click("[data-go=contacts]"); C.evaluate("$('newcontact').open=true")
+    C.fill("#friend", idb); C.click("#add button"); warte(C, "open&&open.id===%r&&open.keys&&!!open.keys[%r]" % (idb, idb))
+    hat_falschen = C.evaluate("me.contacts[%r]" % idb) == db("select public_key from public.users where id=%s", sid_m)[0][0]
+    db("update public.users set public_key=%s where id=%s", echt_b, sid_b)
+    db("update public.olm_ids set ik=%s, sk=%s where user_id=%s", echt_olm[0], echt_olm[1], sid_b)
+    try: gegenseitig_pruefen(C, B, idc, idb)
+    except Exception as e: print("  (Prüfen:", e, ")")
+    B.wait_for_timeout(4000); C.wait_for_timeout(1000)
+    c_gruen = C.evaluate("!!((me.verified||{})[%r])" % idb); b_gruen = B.evaluate("!!((me.verified||{})[%r])" % idc)
+    pruef("N3.1", "Tauscht der Server beim ersten Kontakt einen Schlüssel aus, schlägt die Prüfung fehl (kein Grün)",
+          hat_falschen and not c_gruen and not b_gruen, f"C hat Angreifer-Schlüssel: {hat_falschen}, C grün: {c_gruen}, B grün: {b_gruen}")
+    C.evaluate("chat(%r)" % idb); C.wait_for_timeout(800)
+    pruef("N3.2", "Ohne bestandene Prüfung bleibt das Schreiben gesperrt (nach der ersten Nachricht)",
+          C.evaluate("!canWrite(open,%r)" % idb))
+
+    # ---------- N4 Gegenseitige Prüfung und Verschlüsselung ----------
+    gegenseitig_pruefen(A, B, ida, idb)
+    ok = warte(A, "(me.vby||{})[%r]&&(me.verified||{})[%r]" % (idb, idb), 30) and warte(B, "(me.vby||{})[%r]&&(me.verified||{})[%r]" % (ida, ida), 30)
+    pruef("N4.1", "Mit dem echten Code (QR beim Treffen) sind beide Seiten geprüft", ok)
+    A.evaluate("chat(%r)" % idb); A.wait_for_timeout(800); B.evaluate("chat(%r)" % ida); B.wait_for_timeout(800)
+    geheim = "GEHEIM-" + secrets.token_hex(6)
+    kurz_vorher = len(NETZ)
+    sag(A, geheim + " kurz")
+    sag(A, "y" * 500)
+    lang = geheim + "-LANG " + ("x" * 1500)
+    sag(A, lang)
+    angekommen = warte(B, "[...document.querySelectorAll('#msgs .msg')].some(m=>m.innerText.includes(%r))" % (geheim + "-LANG"), 40)
+    pruef("N4.2", "Nachrichten kommen beim Empfänger lesbar an", angekommen and geheim + " kurz" in " ".join(blasen(B)))
+    alles = "\n".join(x[1] + "\n" + x[2] for x in NETZ)
+    pruef("N4.3", "Der Nachrichtentext geht nie im Klartext über das Netz (alle Anfragen mitgeschnitten)", not kommt_vor(alles, geheim))
+    umschlaege = [json.loads(x[2]) for x in NETZ if x[1].endswith("/inbox_put2")]
+    laengen = sorted({len(u["p_env"]) for u in umschlaege})
+    neue = [len(json.loads(x[2])["p_env"]) for x in NETZ[kurz_vorher:] if x[1].endswith("/inbox_put2") and x[0] == "A"]
+    pruef("N4.4", "Alle Umschläge haben eine von vier festen Größen; Texte bis 500 Buchstaben sind von außen gleich groß, längere fallen in die nächste feste Größe",
+          set(laengen) <= {2856, 21972, 174888, 699176} and neue[:3] == [2856, 2856, 21972], f"Größen: {laengen}, die drei Nachrichten: {neue[:3]}")
+    pruef("N4.5", "Umschläge nennen den Absender nicht (weder ID noch Server-Code von A im Umschlag)",
+          not any(ida in u["p_env"] or sids[0] in u["p_env"] or sids[1] in u["p_env"] for u in umschlaege)
+          and set(umschlaege[0].keys()) == {"p_box", "p_env", "p_pow"})
+    in_db = db("select env from public.inbox")
+    pruef("N4.6", "Auf dem Server liegt nichts im Klartext (Briefkasten-Tabelle durchsucht)", not any(kommt_vor(r[0], geheim) for r in in_db))
+
+    # ---------- N5 Bekannter Schlüssel kann nicht ausgetauscht werden ----------
+    vorher_k = A.evaluate("JSON.stringify([me.contacts[%r],(me.olmc||{})[%r]])" % (idb, idb))
+    db("update public.users set public_key=(select public_key from public.users where id=%s) where id=%s", sid_m, sid_b)
+    db("update public.olm_ids set ik=m.ik, sk=m.sk from public.olm_ids m where m.user_id=%s and olm_ids.user_id=%s", sid_m, sid_b)
+    nach_tausch = "NACH-TAUSCH-" + secrets.token_hex(4)
+    sag(A, nach_tausch)
+    bekommen = warte(B, "[...document.querySelectorAll('#msgs .msg')].some(m=>m.innerText.includes(%r))" % nach_tausch, 30)
+    nachher_k = A.evaluate("JSON.stringify([me.contacts[%r],(me.olmc||{})[%r]])" % (idb, idb))
+    pruef("N5.1", "Tauscht der Server später den Schlüssel eines geprüften Kontakts, benutzt die App weiter den alten",
+          vorher_k == nachher_k and bekommen)
+    db("update public.users set public_key=%s where id=%s", echt_b, sid_b)
+    db("update public.olm_ids set ik=%s, sk=%s where user_id=%s", echt_olm[0], echt_olm[1], sid_b)
+    A.evaluate("me.verified={...me.verified,[%r]:'0000'};gate()" % idb); A.evaluate("chat(%r)" % idb); A.wait_for_timeout(1200)
+    pruef("N5.2", "Passt der Schlüssel nicht mehr zur Prüfung, sperrt die App das Schreiben (simuliert)",
+          A.evaluate("!canWrite(open,%r)" % idb) and A.is_visible("#vbar"))
+    # Prüfung wiederherstellen: erneut per QR
+    gegenseitig_pruefen(A, B, ida, idb); warte(A, "(me.verified||{})[%r]&&canWrite(open,%r)" % (idb, idb), 30)
+    A.evaluate("chat(%r)" % idb); A.wait_for_timeout(800)
+
+    # ---------- N6 Selbstlöschen und Einmal-Foto ----------
+    weg = "SELBST-" + secrets.token_hex(4)
+    A.evaluate("post(open,%r,{ttl:20})" % weg)
+    warte(B, "[...document.querySelectorAll('#msgs .msg')].some(m=>m.innerText.includes(%r))" % weg, 30)
+    da_b = B.evaluate("[...document.querySelectorAll('#msgs .msg')].some(m=>m.innerText.includes(%r))" % weg)
+    B.wait_for_timeout(26000)
+    weg_a = A.evaluate("chatMsgs(open.id).then(l=>!l.some(r=>(r.text||'').includes(%r)))" % weg)
+    weg_b = B.evaluate("chatMsgs(open.id).then(l=>!l.some(r=>(r.text||'').includes(%r)))" % weg)
+    pruef("N6.1", "Selbstlöschende Nachricht verschwindet nach der Zeit auf beiden Handys", da_b and weg_a and weg_b)
+    A.evaluate("onceNext=true")
+    A.evaluate("""(async()=>{const c=document.createElement('canvas');c.width=300;c.height=200;const g=c.getContext('2d');g.fillStyle='#3a7';g.fillRect(0,0,300,200);
+      const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.8));const f=new File([b],'x.jpg',{type:'image/jpeg'});const dt=new DataTransfer();dt.items.add(f);$('file').files=dt.files;await $('file').onchange()})()""")
+    A.wait_for_timeout(500); A.click("#ppgo")  # erst Vorschau, dann senden
+    A.wait_for_timeout(2500)
+    pruef("N6.2", "Einmal-Foto: Der Absender behält das Bild nicht",
+          A.evaluate("chatMsgs(open.id).then(l=>l.filter(r=>r.text.startsWith(ONCE)).length>0&&l.filter(r=>r.text.startsWith(ONCE)).every(r=>!onceOf(r.text).p))"))
+    warte(B, "!!document.querySelector('#msgs .msg.oncemsg .once.ready')", 30)
+    B.click("#msgs .msg.oncemsg .once"); B.wait_for_timeout(800); B.click("#viewer"); B.wait_for_timeout(1500)
+    pruef("N6.3", "Einmal-Foto: Nach dem Ansehen ist das Bild auch beim Empfänger gelöscht",
+          B.evaluate("chatMsgs(open.id).then(l=>l.filter(r=>r.text.startsWith(ONCE)).length>0&&l.filter(r=>r.text.startsWith(ONCE)).every(r=>!onceOf(r.text).p))"))
+
+    # ---------- N7 Speicher auf dem Handy ----------
+    A.evaluate("flushSave()"); B.evaluate("flushSave()"); A.wait_for_timeout(500)
+    dump_a = A.evaluate(GERAET_DUMP); dump_b = B.evaluate(GERAET_DUMP)
+    pruef("N7.1", "Nachrichten liegen auf dem Handy nicht im Klartext (Speicher und Datenbank durchsucht)",
+          not kommt_vor(dump_a, geheim) and not kommt_vor(dump_b, geheim))
+    pruef("N7.2", "Das Passwort liegt nirgends auf dem Handy", PW not in dump_a and PW not in dump_b)
+    aussen = A.evaluate("Object.keys(JSON.parse(localStorage.getItem(STORE)))")
+    erlaubt = set(A.evaluate("[...PLAIN]")) | {"vault"}
+    pruef("N7.3", "Unverschlüsselt sind nur Felder für Sperrbildschirm und Aussehen, alles andere im Tresor",
+          set(aussen) <= erlaubt and "vault" in aussen and "contacts" not in aussen, "offen: " + ", ".join(sorted(aussen)))
+    pruef("N7.4", "Kein privater Schlüssel im Klartext auf dem Handy (kein JWK-Feld d)", '"d":"' not in dump_a and '"d":"' not in dump_b)
+    pruef("N7.5", "Passwort-Schlüssel mit Argon2id (64 MiB, 3 Durchgänge)",
+          A.evaluate("me.kdf==='a2'&&/argon2id\\(\\{[^}]*iterations:3,memorySize:65536/.test(pwKey.toString())"))
+    pruef("N7.6", "Auf dem Handy steht nirgends lesbar, mit wem man schreibt (keine Kontakt-ID in Speicher oder Nachrichten-Datenbank)",
+          idb not in dump_a and ida not in dump_b and A.evaluate("tx('msgs','readonly',o=>o.getAllKeys()).then(k=>k.length>0&&k.every(x=>x.startsWith('#')))"))
+
+    # ---------- N8 Anmeldung ----------
+    otps = [json.loads(x[2]).get("p_otp") for x in NETZ if x[1].endswith("/login")]
+    pruef("N8.1", "Die App meldet sich mit Einmal-Codes an, jeder Code nur einmal", len(otps) >= 2 and len(otps) == len(set(otps)), f"{len(otps)} Anmeldungen")
+    pruef("N8.2", "Auf dem Server ist für alle Nutzer die Einmal-Code-Kette eingerichtet",
+          all(r[0] for r in db("select chain_tip is not null from public.users")))
+
+    # ---------- N11 Schutz vor Fremden mit veränderter App, Links nur mit Rückfrage ----------
+    # F = Fremder, der die Sperren in seiner eigenen App ausgebaut hat. O = Opfer, W = weitere Person.
+    _, F = browser(b, "F"); _, O = browser(b, "O"); _, W = browser(b, "W")
+    idf = anlegen(F); ido = anlegen(O); idw = anlegen(W)
+    stand = "chatMsgs(%r).then(l=>!!((l[0].st||{})[%r]||{}).dv)" % (ido, ido)
+    F.evaluate("addContact(%r).then(()=>chat(%r))" % (ido, ido)); F.wait_for_timeout(1500)
+    F.evaluate("post(open,'Hallo',{ttl:3600})"); warte(O, "!!(me.pending||{})[%r]" % idf); O.wait_for_timeout(1000)
+    O.evaluate("chat(%r)" % idf); O.wait_for_timeout(2500); F.wait_for_timeout(8000)
+    pruef("N11.1", "Ein Fremder erfährt nicht, dass oder wann seine erste Nachricht geöffnet wurde (auch nicht mit Selbstlösch-Uhr)",
+          O.evaluate("chatMsgs(%r).then(l=>l[0].readSent&&!!l[0].end)" % idf) and not F.evaluate(stand))
+    O.evaluate("home()")
+    F.evaluate("""(async()=>{const p=await pair(%r),k=await keyInfo(%r,p.sid);me.tofu={...me.tofu,[%r]:k.fp};window.P=p;
+      const g=randomId();window.G=g;me.groups={...me.groups,[g]:{name:'Kundendienst One Message',members:[me.id,%r]}};
+      for(let i=1;i<=4;i++){const u=randomId();await send(P,groupHead(g,u)+'SPAM-'+i,false,{u,s:Date.now()})}
+      await send(P,PROFILE+JSON.stringify({n:'Kund\u0435nd1enst',p:'',q:{k:me.pq.pk,a:me.pq.at}}),true)})()""" % (ido, ido, ido, ido))
+    O.wait_for_timeout(9000); sid_o = O.evaluate("mySid")
+    angekommen = not db("select 1 from public.inbox where box=%s", sid_o)
+    pruef("N11.2", "Ein Fremder kann niemanden in eine Gruppe stecken und so die Grenze von einer Nachricht umgehen",
+          angekommen and O.evaluate("Object.keys(me.groups||{}).length===0&&tx('msgs','readonly',o=>o.count()).then(n=>n===1)"))
+    pruef("N11.3", "Ein Fremder kann sich nicht „Kundendienst“ nennen, auch nicht mit ähnlichen Zeichen; normale Namen gehen",
+          O.evaluate("who(%r)===%r" % (idf, idf)) and O.evaluate("['Kundendienst','KUNDEN DIENST','Kund3nd1enst','0ne Message','Support'].every(reservedName)&&['Lena','Klaus Dienst','Simone','Olaf 2','Мария'].every(x=>!reservedName(x)&&safeName(x)===x)"))
+    pruef("N11.4", "Quantenschutz gilt erst als bestätigt, wenn der Kontakt geprüft ist", O.evaluate("!!(me.pqa||{})[%r]&&pqState(%r)==='srv'" % (idf, idf)))
+
+    # Einladungslink
+    link = F.evaluate("inviteUrl(G)")
+    def mit_link(p, u):
+        p.goto("about:blank"); p.goto(u); p.wait_for_timeout(1200); p.fill("#pin", PW); p.evaluate("$('unlock').requestSubmit()")
+        return warte(p, "!$('confirm').hidden", 30)
+    frage = mit_link(W, link); text = W.inner_text("#confirm"); W.click("#cfno"); W.wait_for_timeout(3000); F.wait_for_timeout(6000)
+    pruef("N11.5", "Einladungslink öffnen verrät die eigene ID nicht: erst Rückfrage, bei Abbruch geht nichts raus",
+          frage and idf in text and not F.evaluate("!!me.contacts[%r]" % idw) and not W.evaluate("!!me.contacts[%r]||mineOk(%r)" % (idf, idf)))
+    frage = mit_link(W, link); W.click("#cfok")
+    an = warte(F, "!!((me.joinReq||{})[G]||{})[%r]" % idw, 40)
+    F.evaluate("void joinAccept(G,%r)" % idw); F.wait_for_timeout(800); F.click("#cfok")
+    drin = warte(W, "Object.keys(me.groups||{}).length===1", 40)
+    pruef("N11.6", "Nach der Zustimmung klappt der Beitritt: Anfrage kommt an, Aufnahme geht, Gruppe erscheint", frage and an and drin)
+
+    # Prüf-Link
+    F.evaluate("home()"); F.evaluate("chat(%r)" % ido); F.wait_for_timeout(1500)
+    frage = mit_link(O, F.evaluate("makeVLink(open)")); text = O.inner_text("#confirm"); O.click("#cfno"); O.wait_for_timeout(1500)
+    pruef("N11.7", "Prüf-Link öffnen macht niemanden von allein grün: Rückfrage mit der ID, Abbruch ändert nichts",
+          frage and idf in text and not O.evaluate("!!(me.verified||{})[%r]" % idf) and O.evaluate("!!me.pending[%r]" % idf))
+    frage = mit_link(O, F.evaluate("makeVLink(open)")); O.click("#cfok")
+    gruen = warte(O, "!!(me.verified||{})[%r]" % idf, 30) and warte(F, "!!(me.verified||{})[%r]" % ido, 30)
+    pruef("N11.8", "Nach der Zustimmung prüft der Link beide Seiten; erst jetzt geht die zurückgehaltene Quittung raus",
+          frage and gruen and warte(F, stand, 30))
+
+    # Treffen-QR läuft ab
+    F.evaluate("chat(%r)" % idw); F.wait_for_timeout(1500); F.evaluate("info(true)"); F.evaluate("showVerifyQr()")
+    code = F.evaluate("(()=>{const [t,v]=Object.entries(me.vlinks).find(([,v])=>v.qr&&v.id===%r);return ['OM1',t,v.k,me.id,open.id,open.keys[open.id].out.replace(/-/g,'')].join('.')})()" % idw)
+    F.evaluate("(()=>{for(const v of Object.values(me.vlinks))if(v.qr)v.exp=Date.now()-60000;save()})()")
+    W.evaluate("handleScan(%r)" % code); warte(W, "!!(me.verified||{})[%r]" % idf, 20); F.wait_for_timeout(8000)
+    pruef("N11.9", "Ein abgelaufener Prüf-Code vom Treffen macht beim Zeigenden niemanden mehr grün", not F.evaluate("!!(me.verified||{})[%r]" % idw))
+
+    # ---------- N12 Alltag: Bearbeiten, erneut senden, Links, Entwürfe, Aufnahme, Foto-Vorschau ----------
+    A.evaluate("chat(%r)" % idb); B.evaluate("chat(%r)" % ida); A.wait_for_timeout(1500)
+    sag(A, "Treffen um 17 Uhr"); warte(B, "[...document.querySelectorAll('#msgs .msg')].some(m=>m.innerText.includes('Treffen um 17 Uhr'))")
+    hol = "(async()=>{const k=[...open.bubbles.values()].find(e=>e.rec.text.includes(%r));return k&&k.rec.u})()"
+    u1 = A.evaluate(hol % "Treffen um 17 Uhr")
+    A.evaluate("(()=>{selected=[...open.bubbles.values()].find(e=>e.rec.u===%r);$('editbtn').click()})()" % u1)
+    feld = A.input_value("#text"); sag(A, "Treffen um 18 Uhr")
+    neu = warte(B, "(()=>{const t=$('msgs').innerText;return t.includes('Treffen um 18 Uhr')&&t.includes('bearbeitet')&&!t.includes('Treffen um 17 Uhr')})()")
+    pruef("N12.1", "Bearbeiten: Der neue Text ersetzt den alten auf beiden Geräten und ist als „bearbeitet“ markiert",
+          feld == "Treffen um 17 Uhr" and neu and A.evaluate("$('msgs').innerText.includes('bearbeitet')"))
+    edit = "send(open.peers[0],REACT+JSON.stringify({id:%r,e:EDIT,n:%r}),true)"
+    B.evaluate("(async()=>{const r=await getMsg(%r);r.at=Date.now()-20*60000;await putMsg(r)})()" % (ida + ":" + u1))
+    A.evaluate(edit % (u1, "Zu spät geändert")); sag(B, "Nachricht von B"); warte(A, "$('msgs').innerText.includes('Nachricht von B')")
+    u2 = B.evaluate(hol % "Nachricht von B"); A.evaluate(edit % (u2, "Von A untergeschoben")); B.wait_for_timeout(7000)
+    alle = B.evaluate("(async()=>JSON.stringify(await chatMsgs(%r)))()" % ida)
+    pruef("N12.2", "Nach 15 Minuten lässt sich nichts mehr ändern, und niemand kann Nachrichten der anderen Person ändern",
+          "Zu spät geändert" not in alle and "untergeschoben" not in alle and "Nachricht von B" in alle)
+    _, G = browser(b, "G"); idg = anlegen(G); G.evaluate("addContact(%r)" % idb); G.evaluate("chat(%r)" % idb); G.wait_for_timeout(1500)
+    sag(G, "Erste Nachricht von G"); warte(B, "!!(me.pending||{})[%r]" % idg)
+    u3 = G.evaluate(hol % "Erste Nachricht")
+    G.evaluate("me.tofu={...me.tofu,[open.id]:open.keys[open.id].fp}")  # G hat die Sperre in seiner eigenen App ausgebaut
+    G.evaluate(edit % (u3, "Zweite Nachricht getarnt")); B.wait_for_timeout(7000)
+    alle = B.evaluate("(async()=>JSON.stringify(await chatMsgs(%r)))()" % idg)
+    pruef("N12.3", "Ein Fremder kann mit „Bearbeiten“ keine zweite Nachricht einschleusen", "Erste Nachricht" in alle and "getarnt" not in alle)
+
+    sperre = lambda r: r.abort()
+    A.context.route(SERVER + "/rest/v1/rpc/*", sperre); sag(A, "Im Funkloch geschrieben")
+    weg = warte(A, "$('msgs').innerText.includes('Nicht gesendet')"); A.context.unroute(SERVER + "/rest/v1/rpc/*", sperre)
+    u4 = A.evaluate(hol % "Im Funkloch")
+    wieder = "(()=>{selected=[...open.bubbles.values()].find(e=>e.rec.u===%r);return %s})()"
+    sichtbar = A.evaluate(wieder % (u4, "stuck(selected.rec)"))
+    A.evaluate(wieder % (u4, "$('retrybtn').onclick()")); an = warte(B, "$('msgs').innerText.includes('Im Funkloch')")
+    A.evaluate("(async()=>{const r=await getMsg('me:'+%r);r.st={};await resend(open,r)})()" % u4); B.wait_for_timeout(7000)
+    pruef("N12.4", "Nicht gesendete Nachrichten lassen sich erneut senden und kommen nie doppelt an",
+          weg and sichtbar and an and B.evaluate("[...document.querySelectorAll('#msgs .msg')].filter(m=>m.innerText.includes('Im Funkloch')).length") == 1
+          and not A.evaluate("$('msgs').innerText.includes('Nicht gesendet')"))
+
+    n0 = len(NETZ); sag(A, "Schau mal https://boese.example/@signal.org.html) und javascript:alert(1)"); warte(B, "!!document.querySelector('#msgs .lnk')")
+    B.evaluate("window.offen=[];window.open=(...x)=>{offen.push(x)};0"); links = B.evaluate("[...document.querySelectorAll('#msgs .lnk')].map(x=>x.textContent)")
+    B.evaluate("document.querySelector('#msgs .lnk').click()"); B.wait_for_timeout(400); text = B.inner_text("#cftitle"); B.click("#cfno"); B.wait_for_timeout(300)
+    vorher = B.evaluate("offen.length"); B.evaluate("document.querySelector('#msgs .lnk').click()"); B.wait_for_timeout(400); B.click("#cfok"); B.wait_for_timeout(300)
+    off = B.evaluate("offen")
+    pruef("N12.5", "Links öffnen erst nach Rückfrage mit der echten Adresse, ohne Vorschau und ohne Herkunft zu verraten",
+          links == ["https://boese.example/@signal.org.html"] and text == "boese.example öffnen?" and vorher == 0 and len(off) == 1 and "noreferrer" in off[0][2]
+          and not any("boese.example" in x[1] for x in NETZ[n0:]))
+
+    ANDERER = idg; A.evaluate("addContact(%r)" % idg)
+    A.evaluate("$('text').focus()"); A.fill("#text", "Nur für B gedacht"); A.evaluate("home()"); A.evaluate("tab('chats')"); A.wait_for_timeout(800); liste = A.inner_text("#home")
+    A.evaluate("chat(%r)" % ANDERER); A.wait_for_timeout(800); fremd_feld = A.input_value("#text"); A.evaluate("chat(%r)" % idb); A.wait_for_timeout(800)
+    zurueck = A.input_value("#text"); A.evaluate("flushSave()"); A.wait_for_timeout(500); roh = A.evaluate("JSON.stringify(localStorage)")
+    pruef("N12.6", "Ein angefangener Text bleibt in seinem Chat, landet nie in einem anderen und liegt nur verschlüsselt auf dem Handy",
+          zurueck == "Nur für B gedacht" and fremd_feld == "" and "Entwurf" in liste and "Nur für B" not in roh,
+          f"zurück: {zurueck!r}, anderer Chat: {fremd_feld!r}, Liste: {liste[:300]!r}, Klartext im Speicher: {'Nur für B' in roh}")
+    A.evaluate("$('text').value='Erste'"); A.evaluate("$('send').requestSubmit()"); A.fill("#text", "Schon die nächste"); A.wait_for_timeout(3000)
+    rest = A.input_value("#text"); A.fill("#text", "")
+    pruef("N12.7", "Was man während des Sendens weiterschreibt, geht nicht verloren", rest == "Schon die nächste")
+
+    n0 = A.evaluate("open.bubbles.size"); A.evaluate("""(async()=>{const c=document.createElement('canvas');c.width=400;c.height=300;c.getContext('2d').fillRect(0,0,400,300);
+      const bl=await new Promise(r=>c.toBlob(r,'image/png'));const d=new DataTransfer();d.items.add(new File([bl],'x.png',{type:'image/png'}));$('file').files=d.files;await $('file').onchange({target:$('file')})})()"""); A.wait_for_timeout(1500)
+    zeigt = A.is_visible("#photoprev"); n1 = A.evaluate("open.bubbles.size"); A.click("#ppx"); A.wait_for_timeout(1000)
+    pruef("N12.8", "Ein Foto wird erst gezeigt und geht nur nach dem Antippen von Senden raus", zeigt and n0 == n1 == A.evaluate("open.bubbles.size") and not A.evaluate("$('ppimg').src"))
+
+    # ---------- N13 Ordnung: Stumm auf Zeit, Archiv, Merken, mehrere Fotos ----------
+    A.evaluate("home()"); A.evaluate("tab('contacts')"); A.evaluate("window.kopie='';navigator.clipboard.writeText=async t=>{window.kopie=t};0"); A.click("#mecon"); A.wait_for_timeout(300)
+    oben = A.evaluate("$('mecon').getBoundingClientRect().top<$('q2').getBoundingClientRect().top&&$('meconid').textContent===me.id"); A.evaluate("tab('chats')"); A.click("#homeset"); A.wait_for_timeout(500)
+    pruef("N13.1", "Eigene ID steht oben bei den Kontakten und lässt sich kopieren, das Zahnrad öffnet die Einstellungen",
+          oben and A.evaluate("kopie===me.id") and A.is_visible("#guard"))
+    A.evaluate("home()"); A.evaluate("tab('chats')"); A.evaluate("muteAsk(%r,list)" % idb); A.click("#cplist .optrow:first-child")
+    stumm = A.evaluate("isMuted(%r)" % idb); A.evaluate("(()=>{me.muted={...me.muted,[%r]:Date.now()-1000}})()" % idb)
+    pruef("N13.2", "Stumm auf Zeit: gilt sofort und endet von allein", stumm and not A.evaluate("isMuted(%r)" % idb))
+    A.evaluate("setArch(%r,true)" % idb); A.wait_for_timeout(300); n_vor = A.evaluate("document.querySelectorAll('#chats .swipe').length")
+    B.evaluate("home()"); B.evaluate("chat(%r)" % ida); B.wait_for_timeout(1200); sag(B, "Ins Archiv geschrieben")
+    neu_da = warte(A, "((me.unread||{})[%r]||0)>0&&$('archrow').innerText.includes('neu')" % idb); A.click("#archrow"); A.wait_for_timeout(300)
+    im_archiv = A.evaluate("document.querySelectorAll('#chats .swipe').length"); A.evaluate("setArch(%r,false)" % idb); A.wait_for_timeout(300)
+    pruef("N13.3", "Archiv: Der Chat ist aus der Liste, Nachrichten kommen trotzdem an und werden angezeigt, zurückholen geht",
+          neu_da and im_archiv == 1 and A.evaluate("document.querySelectorAll('#chats .swipe').length") == n_vor + 1)
+    A.evaluate("chat(%r)" % idb); warte(A, "$('msgs').innerText.includes('Ins Archiv geschrieben')"); A.wait_for_timeout(9000); n0 = len(NETZ)  # erst die Lesebestätigung abwarten
+    A.evaluate("selected=[...open.bubbles.values()].find(e=>e.rec.text==='Ins Archiv geschrieben');$('starbtn').onclick()"); A.wait_for_timeout(800)
+    stern = A.evaluate("!!document.querySelector('#msgs .star')"); senden = [x for x in NETZ[n0:] if x[0] == "A" and x[1].endswith("/inbox_put2")]
+    A.evaluate("home()"); A.evaluate("tab('settings')"); A.evaluate("page('stars')"); warte(A, "$('starlist').children.length===1"); liste = A.inner_text("#starlist"); A.click("#starlist .hitrow"); A.wait_for_timeout(1200)
+    pruef("N13.4", "Merken bleibt auf dem Handy: nichts geht an den Kontakt, die Nachricht ist unter „Gemerkt“ und lässt sich öffnen",
+          stern and not senden and "Ins Archiv" in liste and A.evaluate("!!open&&open.id===%r" % idb), f"Stern {stern}, gesendet {len(senden)}, Liste {liste!r}")
+    B.evaluate("home()"); B.evaluate("chat(%r)" % ida); B.wait_for_timeout(1200); b0 = B.evaluate("document.querySelectorAll('#msgs .msg.pic').length")
+    A.evaluate("""(async()=>{const d=new DataTransfer();for(const f of ['#c33','#3c3','#33c']){const c=document.createElement('canvas');c.width=400;c.height=300;const g=c.getContext('2d');g.fillStyle=f;g.fillRect(0,0,400,300);
+      d.items.add(new File([await new Promise(r=>c.toBlob(r,'image/png'))],'x.png',{type:'image/png'}))}$('file').files=d.files;await $('file').onchange()})()"""); A.wait_for_timeout(500)
+    drei = A.evaluate("document.querySelectorAll('#pps button').length"); A.click("#ppdel"); A.click("#ppgo")
+    pruef("N13.5", "Mehrere Fotos auf einmal: erst ansehen, einzelne weglassen, der Rest kommt an",
+          drei == 3 and warte(B, "document.querySelectorAll('#msgs .msg.pic').length===%d" % (b0 + 2)))
+
+    # ---------- N14 Kontakt-Profil, Vorschau der Darstellung, Fotos ansehen ----------
+    A.evaluate("home()"); A.evaluate("chat(%r)" % idb); A.wait_for_timeout(1200); A.evaluate("info(true)"); A.wait_for_timeout(600)
+    zu = not A.is_visible("#secbox"); A.click("#kvtrust"); A.wait_for_timeout(300); auf = A.is_visible("#secsum") and "Geprüft" in A.inner_text("#kvtrust")
+    A.evaluate("addContact(%r)" % idg); A.evaluate("chat(%r)" % idg); A.wait_for_timeout(1500); A.evaluate("info(true)"); A.wait_for_timeout(600)
+    pruef("N14.1", "Kontakt-Profil: Geprüfte Kontakte zeigen eine ruhige Zeile, bei ungeprüften sind die Prüf-Schritte sofort offen",
+          zu and auf and A.is_visible("#vqrshow") and "Nicht geprüft" in A.inner_text("#kvtrust"))
+    A.evaluate("home()"); A.evaluate("tab('settings')"); A.evaluate("page('look')"); A.wait_for_timeout(400); f1 = A.evaluate("getComputedStyle(document.querySelector('#lpb .r')).backgroundImage+getComputedStyle(document.querySelector('#lpb .r')).backgroundColor")
+    A.evaluate("me.accent='violet';save();look()"); A.wait_for_timeout(300); f2 = A.evaluate("getComputedStyle(document.querySelector('#lpb .r')).backgroundImage+getComputedStyle(document.querySelector('#lpb .r')).backgroundColor")
+    A.evaluate("me.accent='green';save();look()"); pruef("N14.2", "Die Vorschau in Darstellung ändert sich sofort mit", f1 != f2)
+    A.evaluate("home()"); A.evaluate("chat(%r)" % idb); A.wait_for_timeout(1500); n = A.evaluate("document.querySelectorAll('#msgs .msg.pic').length")
+    A.evaluate("[...document.querySelectorAll('#msgs .msg.pic img')].at(-1).click()"); A.wait_for_timeout(600); s1 = A.evaluate("galImg.src"); z1 = A.inner_text("#galn")
+    def ziehen(x1, y1, x2, y2):
+        A.mouse.move(x1, y1); A.mouse.down(); A.mouse.move((x1 + x2) / 2, (y1 + y2) / 2, steps=4); A.mouse.move(x2, y2, steps=4); A.mouse.up(); A.wait_for_timeout(400)
+    ziehen(80, 420, 330, 430); s2 = A.evaluate("galImg.src"); A.mouse.dblclick(200, 420); A.wait_for_timeout(500); gross = A.evaluate("gal.z"); A.mouse.dblclick(200, 420); A.wait_for_timeout(500)
+    n0 = len(NETZ); A.click("#galsave"); A.wait_for_timeout(300); warnt = "unverschlüsselt" in A.inner_text("#cftext")
+    with A.expect_download() as dl: A.click("#cfok")
+    name = dl.value.suggested_filename; ziehen(200, 300, 205, 560)
+    pruef("N14.3", "Fotos: wischen, zoomen und durch Ziehen schließen geht; Speichern warnt vorher, und der Dateiname verrät nichts",
+          n >= 2 and s1 != s2 and z1 == f"{n} von {n}" and gross > 2 and warnt and re.fullmatch(r"Foto-[A-Za-z0-9]{1,6}\.jpg", name) and not A.is_visible("#viewer"),
+          f"{n} Fotos, {z1}, Zoom {gross}, {name}")
+
+    # ---------- N15 Videos ----------
+    A.evaluate("home()"); A.evaluate("chat(%r)" % idb); B.evaluate("home()"); B.evaluate("chat(%r)" % ida); A.wait_for_timeout(1500); n0 = len(NETZ)
+    A.evaluate("""(async()=>{const c=document.createElement('canvas');c.width=1280;c.height=720;const g=c.getContext('2d'),ac=new AudioContext(),o=ac.createOscillator(),d=ac.createMediaStreamDestination();o.connect(d);o.start();
+      const st=c.captureStream(30);st.addTrack(d.stream.getAudioTracks()[0]);const r=new MediaRecorder(st,{mimeType:'video/webm;codecs=vp8,opus',videoBitsPerSecond:6e6}),p=[];r.ondataavailable=e=>p.push(e.data);r.start();
+      const t0=Date.now();await new Promise(ok=>{const f=()=>{for(let i=0;i<300;i++){g.fillStyle='rgb('+[0,0,0].map(()=>Math.random()*255|0)+')';g.fillRect(Math.random()*1280,Math.random()*720,90,90)}if(Date.now()-t0<4000)requestAnimationFrame(f);else ok()};f()});
+      const s=new Promise(ok=>r.onstop=ok);r.stop();await s;o.stop();window.VORLAGE=new File([...p,'GPSGEHEIM52.5200N13.4050E'],'IMG_2026.webm',{type:'video/webm'});
+      const dt=new DataTransfer();dt.items.add(VORLAGE);$('vfile').files=dt.files;$('vfile').onchange()})()"""); A.wait_for_timeout(1500)
+    zeigt = A.is_visible("#vidprev"); A.fill("#vpt", "Mein Video"); A.click("#vpgo")
+    da = warte(B, "!!document.querySelector('#msgs .msg.vid')", 90); fertig = warte(A, "[...open.bubbles.values()].some(e=>isVid(e.rec)&&Object.values(e.rec.st||{}).some(x=>x.srv))", 60)
+    gleich = da and fertig and B.evaluate("(async()=>{const r=[...open.bubbles.values()].find(e=>isVid(e.rec)).rec;return await sha64(await bigGet('v',r.mid))===vidInfo(r).x})()")
+    B.evaluate("document.querySelector('#msgs .msg.vid img').click()"); spielt = warte(B, "$('vyv').videoWidth>0&&$('vyv').currentTime>0.2", 20); B.evaluate("vidClose()")
+    groessen = {len(json.loads(x[2])["p_env"]) for x in NETZ[n0:] if x[1].endswith("/inbox_put2")}
+    ohne = A.evaluate("(async()=>{const r=[...open.bubbles.values()].find(e=>isVid(e.rec)).rec;return !atob(await bigGet('v',r.mid)).includes('GPSGEHEIM')&&!r.text.includes('IMG_')})()")
+    pruef("N15.1", "Ein Video kommt vollständig an und lässt sich abspielen; unterwegs sieht es aus wie andere große Umschläge",
+          zeigt and gleich and spielt and groessen <= {2856, 21972, 174888, 699176}, f"Vorschau {zeigt}, da {da}, gleich {gleich}, spielt {spielt}, {groessen}")
+    pruef("N15.2", "Das Video wird neu gezeichnet: Ort, Gerät und Dateiname aus dem Original gehen nicht mit", ohne)
+    vmid = B.evaluate("[...open.bubbles.values()].find(e=>isVid(e.rec)).rec.mid"); B.evaluate("delMsgs([%r])" % vmid)
+    weg = B.evaluate("bigGet('v',%r).then(x=>x===null)" % vmid); B.evaluate("flushSave()"); B.wait_for_timeout(300); reste = B.evaluate("tx('out','readonly',o=>o.count())")
+    fremd = B.evaluate("partIn('FREMD234',{id:'AAAAAAAAAAAAAAAA',i:0,n:2,d:'AAAA',m:'{}'}).then(()=>!Object.keys(me.vin||{}).length)")
+    kaputt = B.evaluate("""(async()=>{const f=%r,id='BBBBBBBBBBBBBBBB',m=JSON.stringify({t:'video/mp4',d:3,x:'A'.repeat(43)+'=',p:'data:image/jpeg;base64,/9j/AAAA'});
+      await partIn(f,{id,i:0,n:1,d:'QUJD',m});const a=await vidJoin(f,id);return a===null&&!Object.keys(me.vin||{}).length&&await tx('out','readonly',o=>o.count())===%d})()""" % (ida, reste))
+    pruef("N15.3", "Gelöschte Videos sind ganz weg, Fremde können keine Teile ablegen, veränderte Videos werden verworfen", weg and reste == 0 and fremd and kaputt, f"{weg} {reste} {fremd} {kaputt}")
+
+    # ---------- N16 „schreibt gerade …“ ----------
+    tipp = "(()=>{$('text').value='Hallo';open.typAt=0;$('text').dispatchEvent(new Event('input',{bubbles:true}))})()"
+    sag(B, "Bin da"); warte(A, "$('msgs').innerText.includes('Bin da')"); A.wait_for_timeout(6000); n0 = len(NETZ); A.evaluate(tipp); A.wait_for_timeout(2500)
+    aus = not [x for x in NETZ[n0:] if x[0] == "A" and x[1].endswith("/inbox_put2")]
+    A.evaluate("me.typing=true;save()"); sag(B, "Noch da"); warte(A, "$('msgs').innerText.includes('Noch da')"); A.evaluate(tipp); B.wait_for_timeout(7000); einseitig = not B.is_visible("#ptyp")
+    B.evaluate("me.typing=true;save()"); A.evaluate(tipp); beide = warte(B, "!$('ptyp').hidden", 12); endet = warte(B, "$('ptyp').hidden", 20)
+    pruef("N16.1", "„Schreibt gerade“ ist von Anfang an aus, klappt nur, wenn es beide einschalten, und verschwindet von allein", aus and einseitig and beide and endet, f"{aus} {einseitig} {beide} {endet}")
+    A.fill("#text", "")
+
+    # ---------- N17 Umfragen und Admins ----------
+    for X, ix in ((A, ida), (B, idb)):
+        X.evaluate("home()"); X.evaluate("addContact(%r)" % idg); G.evaluate("home()"); G.evaluate("addContact(%r)" % ix); gegenseitig_pruefen(X, G, ix, idg)
+        warte(X, "!!(me.vby||{})[%r]" % idg); warte(G, "!!(me.vby||{})[%r]" % ix)
+    A.evaluate("home()"); gid = A.evaluate("""(async()=>{const g=randomId();me.groups={...me.groups,[g]:{name:'Verein',members:[me.id,%r,%r]}};save();await chat(g);await post(open,'Gruppe „Verein“ erstellt');return g})()""" % (idb, idg))
+    for X in (B, G): warte(X, "!!(me.groups||{})[%r]" % gid); X.evaluate("home()"); X.evaluate("chat(%r)" % gid); X.wait_for_timeout(1200)
+    A.evaluate("$('pmpoll').onclick()"); A.fill("#pollq", "Wann treffen wir uns?"); A.fill("#pollopts input:nth-child(1)", "Freitag"); A.fill("#pollopts input:nth-child(2)", "Samstag"); A.click("#pollform .main")
+    for X in (B, G): warte(X, "!!document.querySelector('#msgs .pollb')")
+    B.evaluate("document.querySelectorAll('#msgs .pollopt')[1].click()"); G.evaluate("document.querySelectorAll('#msgs .pollopt')[1].click()"); B.wait_for_timeout(3000); B.evaluate("document.querySelectorAll('#msgs .pollopt')[0].click()")
+    stimmen = "(()=>{const r=[...open.bubbles.values()].find(e=>pollOf(e.rec.text)).rec;return [0,1].map(n=>Object.entries(r.votes||{}).filter(([,x])=>x.v.includes(n)).map(([i])=>i).sort().join()).join('|')})()"
+    soll = idb + "|" + idg; alle = all(warte(X, "%s===%r" % (stimmen, soll), 30) for X in (A, B, G))
+    pu = A.evaluate("[...open.bubbles.values()].find(e=>pollOf(e.rec.text)).rec.u")
+    G.evaluate("send(open.peers[0],groupHead(%r,randomId())+REACT+JSON.stringify({id:%r,e:VOTE,w:%r,v:[0,1]}),true)" % (gid, pu, ida)); A.wait_for_timeout(7000)
+    pruef("N17.1", "Umfrage: Alle sehen dieselben Stimmen, umentscheiden geht, doppelt abstimmen nicht", alle and A.evaluate("%s===%r" % (stimmen, soll)), A.evaluate(stimmen))
+
+    ag = "(me.groups||{})[%r]" % gid
+    G.evaluate("(async()=>{const g=me.groups[%r];gChange(%r,{d:'Gekapert'});await announce(%r,g.members,'Beschreibung geändert')})()" % (gid, gid, gid)); A.wait_for_timeout(8000)
+    kein = A.evaluate(ag + ".d!=='Gekapert'") and B.evaluate(ag + ".d!=='Gekapert'")
+    A.evaluate("setAdmin(%r,true)" % idb); admin = all(warte(X, "isAdm(%s,%r)" % (ag, idb)) for X in (B, G))
+    B.evaluate("(async()=>{const g=me.groups[%r];gChange(%r,{d:'Treff am See'});await announce(%r,g.members,'Beschreibung geändert')})()" % (gid, gid, gid)); darf = all(warte(X, ag + ".d==='Treff am See'") for X in (A, G))
+    B.evaluate("window.ALT=JSON.stringify(%s)" % ag); A.evaluate("setAdmin(%r,false)" % idb); entzogen = all(warte(X, "!isAdm(%s,%r)" % (ag, idb)) for X in (B, G))
+    # B hat seine App verändert, hält sich weiter für Admin und will G rauswerfen
+    B.evaluate("(async()=>{const g=JSON.parse(ALT);me.groups={...me.groups,[%r]:{...g,members:g.members.filter(x=>x!==%r),w:[g.w[0],g.w[1]+9]}};await announce(%r,[%r,%r],'Mitglieder geändert')})()" % (gid, idg, gid, ida, idg)); A.wait_for_timeout(9000)
+    pruef("N17.2", "Nur der Ersteller ernennt Admins; Admins dürfen ändern, andere und ehemalige Admins nicht",
+          kein and admin and darf and entzogen and A.evaluate(ag + ".members.length===3") and G.evaluate("!!%s&&%s.members.length===3" % (ag, ag)), f"{kein} {admin} {darf} {entzogen}")
+
+    # ---------- N18 Kontakt oder Server mit veränderter App ----------
+    X1 = "<img src=x onerror=PWN=1><svg onload=PWN=1>"; J = json.dumps
+    A.evaluate("home()"); A.evaluate("chat(%r)" % idb); B.evaluate("home()"); B.evaluate("chat(%r)" % ida); A.wait_for_timeout(1500); A.evaluate("window.PWN=0;0")
+    roh = lambda f: B.evaluate("(f)=>send(open.peers[0],f,false,{u:randomId(),s:Date.now()})", f)
+    for f in (X1, "\x00card:" + J({"i": ida, "n": X1}), "\x00img:data:image/jpeg;base64,/9j/\" onerror=PWN=1 x=\"", "\x00img:javascript:PWN=1", "\x00voice:data:audio/wav;base64,\"><img src=x onerror=PWN=1>",
+              "\x00once:" + J({"p": "data:text/html," + X1}), "\x00reply:" + J({"id": "x", "t": X1, "w": ida}) + "\n" + X1, "\x00profile:" + J({"n": X1, "p": "data:image/svg+xml," + X1}),
+              "📊 Umfrage\n" + X1 + "\n• " + X1 + "\n• b", "\x00video:" + J({"t": "video/mp4", "d": 1, "x": "A" * 43 + "=", "p": X1}), "https://a.b/\"onclick=PWN=1// https://[::1 http://%zz",
+              "\x00react:" + J({"id": "__proto__", "e": "👍"}), "\x00react:null", "\x00rcpt:" + J({"k": "r", "u": ["__proto__", None, 5]}), "\x00group:null\nhallo", "\x00group:5\nhallo",
+              "\x00group:" + J({"g": "AAAAAAAAAAAAAAAA", "n": X1, "m": [idb, ida], "d": X1, "a": [X1, "__proto__"], "w": ["a", {}], "p": X1, "u": True}) + "\n" + X1, "\x00ttl:-1\nx", "\x00react:" + J({"id": "A" * 16, "e": "▶", "i": 0, "n": 12, "d": "!!", "m": X1}), "\x00unbekannt:" + X1, "\x00"): roh(f)
+    roh("ENDE-N18"); da = warte(A, "$('msgs').innerText.includes('ENDE-N18')", 90); A.evaluate("info(true)"); A.wait_for_timeout(500); A.evaluate("home()"); A.evaluate("tab('contacts')"); A.evaluate("tab('chats')"); A.wait_for_timeout(500)
+    pruef("N18.1", "Eingeschleuster Code in Text, Name, Karte, Bild, Umfrage, Video, Gruppe läuft nie, und kaputte Nachrichten halten nichts auf",
+          da and A.evaluate("window.PWN===0&&!document.querySelector('#msgs [onerror],#msgs [onload],#msgs [onclick]')&&Object.keys(Object.prototype).length===0"))
+    A.evaluate("chat(%r)" % idb); roh2 = "send(open.peers[0],%r,true,{u:randomId(),s:Date.now()-3*864e5+60000})"
+    B.evaluate("send(open.peers[0],'Wir treffen uns um 8',false,{u:'CCCCCCCCCCCCCCCC',s:Date.now()})"); warte(A, "$('msgs').innerText.includes('um 8')"); A.wait_for_timeout(6000)
+    A.evaluate("(async()=>{const r=await getMsg(%r);r.at=r.rx=Date.now()-3*864e5;await putMsg(r);me.drain=Date.now()-60000})()" % (idb + ":CCCCCCCCCCCCCCCC"))
+    B.evaluate("send(open.peers[0],REACT+JSON.stringify({id:'CCCCCCCCCCCCCCCC',e:EDIT,n:'Nie gesagt'}),true,{u:randomId(),s:Date.now()-3*864e5+60000})"); A.wait_for_timeout(8000)
+    pruef("N18.2", "Mit gefälschter Uhrzeit lässt sich eine Nachricht nach Tagen nicht mehr ändern", A.evaluate("getMsg(%r).then(r=>r.text==='Wir treffen uns um 8')" % (idb + ":CCCCCCCCCCCCCCCC")))
+    v = "#v=" + "A" * 22 + "." + "B" * 43
+    nein = A.evaluate("(async()=>{const o=[];for(const p of [location.origin+location.pathname,location.origin+'/x/',%r,%r])o.push(await openLink(p+%r).then(()=>'offen').catch(e=>/anderen Weg/.test(e.message)?'nein':e.message));return o})()" % ("https://onemessagesecretmain.github.io/", "https://onemessagesecretmain.github.io/?a=1", v))
+    pruef("N18.3", "Prüf-Links aus dem Chat werden immer abgelehnt, auch über den kurzen Link", nein == ["nein"] * 4, str(nein))
+    import struct
+    bild = bytearray(base64.b64decode(A.evaluate("(()=>{const c=document.createElement('canvas');c.width=c.height=64;return c.toDataURL('image/jpeg').split(',')[1]})()"))); i = bild.index(b"\xff\xc0"); gut = base64.b64encode(bytes(bild)).decode()
+    bild[i + 5:i + 9] = struct.pack(">HH", 16000, 16000); bombe = base64.b64encode(bytes(bild)).decode()
+    roh("\x00img:data:image/jpeg;base64," + bombe); roh("\x00img:data:image/jpeg;base64," + gut); roh("https://a.b/" + "." * 300000 + "a"); roh("ENDE-BILD"); da = warte(A, "$('msgs').innerText.includes('ENDE-BILD')", 60)
+    pruef("N18.4", "Winziges Bild mit riesigen Maßen wird nicht gezeichnet, normale Bilder schon; überlange Texte werden gekürzt",
+          da and A.evaluate("![...document.querySelectorAll('#msgs img')].some(x=>x.naturalWidth>4096)&&$('msgs').innerText.includes('Foto lässt sich nicht anzeigen')&&[...document.querySelectorAll('#msgs .msg.pic img')].some(x=>x.naturalWidth===64)&&[...open.bubbles.values()].every(e=>e.rec.text.startsWith('\\u0000')||e.rec.text.length<8100)"))
+    import random; random.seed(3); muell = [None, [], {}, "", X1, 0, -1, True, [None], [{}], [{"id": 1}], [{"id": "a", "env": X1}], [{"id": 1, "env": "A" * 2856}], {"ik": X1, "sk": X1, "k": X1, "s": X1}, {"pk": X1, "sig": X1}, [{"id": n, "env": None} for n in range(50)]]
+    def boese(r):
+        if random.random() < .35: return r.fulfill(status=random.choice([400, 401, 404, 500, 503]), content_type="application/json", body=J({"message": X1 + " Anmeldung fehlgeschlagen"}))
+        r.fulfill(status=200, content_type="application/json", body=J(random.choice(muell)))
+    A.context.route(SERVER + "/rest/v1/rpc/*", boese)
+    for _ in range(4):
+        for e in ("home()", "chat(%r).catch(()=>0)" % idb, "post(open,'Im Sturm').catch(()=>0)", "addContact('ABCD2345').catch(()=>0)", "poll()", "pqReady().catch(()=>0)", "keysUp().catch(()=>0)", "touch(true)"): A.evaluate("()=>{%s}" % e); A.wait_for_timeout(300)
+    A.wait_for_timeout(3000); heil = A.evaluate("window.PWN===0&&!!me.verified[%r]&&!!me.contacts[%r]&&me.id===%r" % (idb, idb, ida)); A.context.unroute(SERVER + "/rest/v1/rpc/*", boese)
+    A.evaluate("$('gone').hidden=true;home()"); A.evaluate("chat(%r)" % idb); A.wait_for_timeout(3000); sag(A, "Nach dem Sturm"); weiter = warte(B, "$('msgs').innerText.includes('Nach dem Sturm')", 40)
+    A.evaluate("$('gone').hidden=false;$('gonego').click()"); A.wait_for_timeout(400); fragt = A.is_visible("#cfin"); A.click("#cfno"); A.evaluate("$('gone').hidden=true")
+    pruef("N18.5", "Ein bösartiger Server kann die App nicht übernehmen, keine Schlüssel austauschen und nichts ohne Rückfrage löschen; danach geht alles normal weiter", heil and weiter and fragt and A.evaluate("!!localStorage.getItem(STORE)"), f"{heil} {weiter} {fragt}")
+
+    # ---------- N9 Nur der eigene Server ----------
+    fremd = [x[1] for x in NETZ if not (x[1].startswith(SERVER) or x[1].startswith(f"http://localhost:{PORT}") or x[1].startswith("data:") or x[1].startswith("blob:"))]
+    pruef("N9.1", "Die App hat während des ganzen Tests keine andere Adresse kontaktiert (kein Tracking, keine Werbung)", not fremd, ", ".join(sorted(set(fremd)))[:200])
+    blockiert = A.evaluate("""new Promise(r=>{let v=false;document.addEventListener('securitypolicyviolation',e=>{if(/example\\.org/.test(e.blockedURI))v=true},{once:true});
+      fetch('https://example.org/x').then(()=>r(false)).catch(()=>setTimeout(()=>r(v),300))})""")
+    pruef("N9.2", "Die Sicherheitsregel der Seite (CSP) blockiert Verbindungen zu fremden Adressen", blockiert)
+
+    # ---------- N19 Name beim Anlegen, Anfrage, Bestätigungen ----------
+    _, P = browser(b, "P"); P.goto(URL); P.click("#start"); P.fill("#newname", "Kundendienst"); P.fill("#pin1", PW); P.fill("#pin2", PW); P.click("#create .main"); P.wait_for_timeout(1500)
+    nein = not P.is_visible("#home") and "reserviert" in P.inner_text("#error")
+    P.fill("#newname", "Pia"); P.click("#create .main"); P.wait_for_selector("#home:not([hidden])", timeout=90000); idp = P.evaluate("me.id")
+    hallo = P.inner_text("#wtitle"); P.click("#wgo")
+    P.evaluate("addContact(%r)" % ida); P.evaluate("chat(%r)" % ida); P.wait_for_timeout(800); sag(P, "Hi, hier ist Pia")
+    warte(A, "!!(me.pending||{})[%r]" % idp); A.evaluate("home()"); A.evaluate("chat(%r)" % idp); A.wait_for_timeout(900)
+    vor = A.is_visible("#reqok") and A.is_visible("#reqblock") and not A.is_visible("#send") and not A.is_visible("#vbar") and not A.is_visible("#firstbar")
+    nix = not A.evaluate("!!((me.profiles||{})[%r]||{}).n" % idp)
+    pruef("N19.1", "Name beim Anlegen geht, gesperrte Namen nicht, und vor dem Bestätigen erfährt ihn niemand. Eine Anfrage zeigt nur Annehmen und Blockieren", nein and hallo == "Hallo Pia" and vor and nix, f"{nein} {hallo} {vor} {nix}")
+    A.click("#reqok"); A.wait_for_timeout(500); haken = A.evaluate("$('toast').classList.contains('ok')")
+    P.evaluate("home()"); P.evaluate("tab('settings')"); P.evaluate("page('security')")
+    P.evaluate("(()=>{const x=document.querySelector('[data-sel=lockAfter]');x.value='-1';x.onchange()})()"); P.wait_for_timeout(400)
+    fragt = P.is_visible("#confirm"); P.click("#cfno"); P.wait_for_timeout(300); bleibt = P.evaluate("setting('lockAfter')") != "-1" and P.evaluate("document.querySelector('[data-sel=lockAfter]').value") != "-1"
+    P.evaluate("page('account')"); P.fill("#pwold", PW) if P.is_visible("#pwold") else P.evaluate("$('pwold').value=%r" % PW)
+    P.evaluate("$('pw1').value='neues-Passwort-7';$('pw2').value='neues-Passwort-7';$('pwform').requestSubmit()"); P.wait_for_timeout(600); P.click("#cfok")
+    neu = warte(P, "$('toast').classList.contains('ok')&&$('toast').innerText.includes('Passwort geändert')", 20)
+    pruef("N19.2", "Wichtige Änderungen fragen vorher nach und zeigen danach einen Haken", haken and fragt and bleibt and neu, f"{haken} {fragt} {bleibt} {neu}")
+    P.evaluate("lock()"); P.wait_for_timeout(1500); P.fill("#pin", PW); P.click("#unlock .main"); P.wait_for_timeout(3000); alt = P.is_visible("#lock")
+    P.fill("#pin", "neues-Passwort-7"); P.click("#unlock .main"); P.wait_for_selector("#home:not([hidden])", timeout=60000)
+    pruef("N19.3", "Nach dem Ändern öffnet nur noch das neue Passwort", alt)
+
+    # ---------- N20 Sicherung der ID ----------
+    P.evaluate("chat(%r)" % ida); A.evaluate("chat(%r)" % idp); P.wait_for_timeout(800); gegenseitig_pruefen(A, P, ida, idp)
+    warte(A, "trustLoose(%r)" % idp); warte(P, "trustLoose(%r)" % ida); P.evaluate("chat(%r)" % ida); P.wait_for_timeout(800); sag(P, "GEHEIM-vor-der-Sicherung"); warte(A, "chatMsgs(%r).then(l=>l.some(r=>r.text.includes('GEHEIM-vor')))" % idp)
+    P.evaluate("home()"); P.evaluate("tab('settings')"); P.evaluate("page('account')"); P.evaluate("$('savebox').open=true"); P.wait_for_timeout(300)
+    P.fill("#savepw", PW); P.click("#saveform .main"); P.wait_for_timeout(3000); ohne = not P.is_visible("#savecode")
+    P.fill("#savepw", "neues-Passwort-7"); P.click("#saveform .main"); warte(P, "!$('saveready').hidden"); code = P.inner_text("#savecode")
+    datei = base64.b64decode(P.evaluate("saveBlob.arrayBuffer().then(b=>{const u=new Uint8Array(b);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)})"))
+    drin = P.evaluate("""async c=>{const u=new Uint8Array(await saveBlob.arrayBuffer());const t=dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(23,35),additionalData:enc.encode('OMSAVE1')},await saveKey(c,u.slice(7,23)),u.slice(35)));
+      const s=JSON.parse(JSON.parse(t).store),sch=OMC.sha256(new Uint8Array([...enc.encode('onemessage-vault-v1|'),...un64(b64(PK))]));const inn=JSON.parse(dec.decode(OMC.xchacha20poly1305(sch,un64(s.vault.n),VAAD).decrypt(un64(s.vault.c))));return [Object.keys(inn).concat(Object.keys(s)),t.includes('GEHEIM-vor')||JSON.stringify(inn).includes('GEHEIM-vor')]}""", code)
+    pruef("N20.1", "Die Sicherung braucht das Passwort, verrät von außen nichts und enthält weder Chats noch laufende Sitzungen",
+          ohne and len(code) == 19 and ida.encode() not in datei and idp.encode() not in datei and (len(datei) - 51) % 65536 == 0 and "contacts" in drin[0] and not {"sess", "q", "panic", "drafts", "reacts"} & set(drin[0]) and not drin[1], f"{ohne} {len(datei)} {drin[1]}")
+    # Danach weiter benutzt: viele Anmeldungen später und mit neuem Quanten-Schlüssel
+    tip = P.evaluate("(async()=>{const c=me.chain;c.idx-=150;save();return chainAt(c,c.idx)})()"); conn.execute("update public.users set chain_tip=%s where id=%s", (tip, P.evaluate("mySid")))
+    P.evaluate("(async()=>{me.pq.at=0;await pqReady();await shareProfile(await pair(%r))})()" % ida); P.wait_for_timeout(1500)
+    pfad = os.path.join(WEB, "..", f"om_sicherung_{os.getpid()}.onemessage"); open(pfad, "wb").write(datei)
+    def holen(s, c):
+        s.goto(URL); s.wait_for_timeout(600); s.evaluate("$('movein').onclick()"); s.set_input_files("#mvfile", pfad); s.fill("#mvcode", c); s.click("#mvgo"); s.wait_for_timeout(3500)
+    _, Q = browser(b, "Q"); holen(Q, "AAAA-AAAA-AAAA-AAAA"); falsch = "passt nicht" in Q.inner_text("#error") and Q.evaluate("!localStorage.getItem(STORE)")
+    Q.fill("#mvcode", code); Q.click("#mvgo"); Q.wait_for_timeout(3500); Q.fill("#pin", "neues-Passwort-7"); Q.click("#unlock .main"); Q.wait_for_selector("#home:not([hidden])", timeout=60000)
+    da = warte(Q, "!me.rs&&!me.heal", 90)
+    pruef("N20.2", "Ohne richtigen Code geht nichts. Mit Datei, Code und Passwort sind ID, Name, Kontakte und Prüfungen wieder da",
+          falsch and da and Q.evaluate("me.id") == idp and Q.evaluate("me.profile.n") == "Pia" and Q.evaluate("trustLoose(%r)" % ida), f"{falsch} {da}")
+    A.evaluate("chat(%r)" % idp); A.wait_for_timeout(1500); sag(A, "An das neue Handy"); hin = warte(Q, "chatMsgs(%r).then(l=>l.some(r=>r.text==='An das neue Handy'))" % ida)
+    Q.evaluate("chat(%r)" % ida); Q.wait_for_timeout(800); sag(Q, "Vom neuen Handy"); her = warte(A, "chatMsgs(%r).then(l=>l.some(r=>r.text==='Vom neuen Handy'))" % idp)
+    raus = "Anmeldung" in P.evaluate("api('inbox_take',auth()).then(()=>'geht noch',e=>e.message)")
+    pruef("N20.3", "Danach schreiben beide normal weiter, ohne neue Prüfung, und das alte Handy ist abgemeldet", hin and her and raus and A.evaluate("trustLoose(%r)" % idp), f"{hin} {her} {raus}")
+    _, R = browser(b, "R"); holen(R, code); R.fill("#pin", "neues-Passwort-7"); R.click("#unlock .main"); R.wait_for_selector("#home:not([hidden])", timeout=60000)
+    R.evaluate("(()=>{me.rs.j=129;reauth().catch(()=>{})})()"); tot = warte(R, "!!(me.rs&&me.rs.dead)", 40)
+    pruef("N20.4", "Dieselbe Sicherung ein zweites Mal: Sie wird abgelehnt und stört das neue Handy nicht", tot and Q.evaluate("api('inbox_take',auth()).then(()=>true,()=>false)"))
+    os.remove(pfad)
+
+    # ---------- N21 Sprache ----------
+    _, E = browser(b, "E"); E.goto(URL); E.wait_for_timeout(500); de = E.evaluate("document.documentElement.lang") == "de" and "Los geht" in E.inner_text("#start")
+    E.click("#langbtn"); E.wait_for_timeout(1500); en = E.inner_text("#start"); E.evaluate("1;0")
+    E.click("#start"); E.fill("#newname", "Kopieren"); E.fill("#pin1", PW); E.fill("#pin2", PW); E.click("#create .main"); E.wait_for_selector("#home:not([hidden])", timeout=90000); E.click("#wgo"); ide = E.evaluate("me.id")
+    E.evaluate("addContact(%r)" % ida); E.evaluate("chat(%r)" % ida); E.wait_for_timeout(800); sag(E, "Noch keine Chats"); E.wait_for_timeout(600)
+    eigen = any("Noch keine Chats" in x for x in blasen(E)) and E.evaluate("me.profile.n") == "Kopieren"
+    rest = E.evaluate("""()=>{const r=[];const w=document.createTreeWalker(document.body,4,n=>/^(SCRIPT|STYLE)$/.test(n.parentNode.nodeName)||n.parentNode.closest('#msgs')?2:1);for(let n;n=w.nextNode();){const t=n.data.trim();if(/[äöüß]|\b(und|der|die|das|nicht|ist|dein|mit)\b/.test(t))r.push(t.slice(0,60))}return r}""")
+    pruef("N21.1", "Deutsch ist Standard. Auf Englisch ist die ganze App englisch, Nachrichten und Namen bleiben unverändert", de and "go" in en and eigen and not rest, f"{de} {en} {eigen} {rest[:5]}")
+
+    # ---------- N22 Face ID, Touch ID, Fingerabdruck ----------
+    cF, F = browser(b, "F"); cdp = cF.new_cdp_session(F); cdp.send("WebAuthn.enable")
+    au = cdp.send("WebAuthn.addVirtualAuthenticator", {"options": {"protocol": "ctap2", "ctap2Version": "ctap2_1", "transport": "internal", "hasResidentKey": True, "hasUserVerification": True, "hasPrf": True, "isUserVerified": True, "automaticPresenceSimulation": True}})["authenticatorId"]
+    idf = anlegen(F); F.evaluate("tab('settings')"); F.evaluate("page('security')"); F.wait_for_timeout(800); F.click("#biorow")
+    F.fill("#biopw", "falsch-falsch"); F.click("#bioform .main"); F.wait_for_timeout(3000); ohne = F.evaluate("!me.bio") and not F.is_visible("#confirm")
+    F.fill("#biopw", PW); F.click("#bioform .main"); F.wait_for_selector("#confirm:not([hidden])", timeout=20000); F.click("#cfok"); F.wait_for_timeout(1500)
+    if F.is_visible("#confirm"): F.click("#cfok")
+    an = warte(F, "!!me.bio", 10) and F.evaluate("picking===0"); roh_f = F.evaluate("localStorage.getItem(STORE)")
+    F.evaluate("lock()"); F.wait_for_timeout(1500); F.click("#biobtn"); F.wait_for_selector("#home:not([hidden])", timeout=20000); auf = F.evaluate("me.id") == idf
+    pruef("N22.1", "Einschalten braucht das Passwort. Danach öffnet die Gesichts- oder Fingerprüfung die App, gespeichert ist nur ein verschlüsselter Umschlag", ohne and an and auf and '"jwk"' not in roh_f, f"{ohne} {an} {auf}")
+    F.evaluate("lock()"); F.wait_for_timeout(1500); cdp.send("WebAuthn.setUserVerified", {"authenticatorId": au, "isUserVerified": False}); F.click("#biobtn"); F.wait_for_timeout(2500); zu1 = F.is_visible("#lock")
+    cdp.send("WebAuthn.setUserVerified", {"authenticatorId": au, "isUserVerified": True})
+    F.evaluate("me.bio={...me.bio,box:me.bio.box.replace(/^.{6}/,'AAAAAA')};save()"); F.reload(); F.wait_for_timeout(1200); F.click("#biobtn"); F.wait_for_timeout(2500); zu2 = F.is_visible("#lock")
+    F.fill("#pin", PW); F.click("#unlock .main"); F.wait_for_selector("#home:not([hidden])", timeout=60000)
+    weg = F.evaluate("(async()=>{const c=newCode(16);await makeBackup(c);return SAVE_OFF.has('bio')})()")
+    pruef("N22.2", "Abgelehnte Prüfung oder veränderter Umschlag: Die App bleibt zu, das Passwort geht weiter. In die Sicherung kommt der Umschlag nicht", zu1 and zu2 and weg, f"{zu1} {zu2} {weg}")
+
+    # ---------- N23 Sprachnachricht mit Gedrückthalten ----------
+    A.evaluate("home()"); A.evaluate("chat(%r)" % idb); A.wait_for_timeout(1200); A.evaluate("$('text').value=''"); A.wait_for_timeout(300)
+    A.evaluate("""()=>{const x=new AudioContext();navigator.mediaDevices.getUserMedia=async()=>{const o=x.createOscillator(),d=x.createMediaStreamDestination();o.connect(d);o.start();return d.stream}}""")
+    q = A.locator("#mic").bounding_box(); mx, my = q["x"] + q["width"] / 2, q["y"] + q["height"] / 2; zahl = lambda: A.evaluate("chatMsgs(%r).then(l=>l.length)" % idb)
+    def halten(ms): A.mouse.move(mx, my); A.mouse.down(); A.wait_for_timeout(ms)
+    n0 = zahl(); halten(1500); A.mouse.up(); A.wait_for_timeout(3000); n1 = zahl()
+    halten(1000); A.mouse.move(mx - 130, my, steps=6); A.wait_for_timeout(300); A.mouse.up(); A.wait_for_timeout(1500); n2 = zahl(); leer = A.evaluate("!recNow")
+    halten(1000); A.mouse.move(mx, my - 90, steps=6); A.mouse.up(); A.wait_for_timeout(1500); n3 = zahl(); frei = A.is_visible("#recgo"); A.click("#recx"); A.wait_for_timeout(300)
+    A.click("#mic"); A.wait_for_timeout(1200); n4 = zahl(); kurz = A.is_visible("#recgo"); A.click("#recx"); A.wait_for_timeout(300)
+    pruef("N23.1", "Halten und Loslassen schickt genau eine Sprachnachricht, Wischen nach links verwirft sie, nach oben oder kurzes Tippen schickt nichts von allein",
+          n1 == n0 + 1 and n2 == n3 == n4 == n1 and leer and frei and kurz and A.evaluate("!recNow"), f"{n0} {n1} {n2} {n3} {n4} {leer} {frei} {kurz}")
+
+    # ---------- N10 Falsches Passwort und Notfall-Code ----------
+    A.evaluate("home()"); A.evaluate("tab('settings')"); A.evaluate("page('security')"); A.wait_for_timeout(300); A.evaluate("$('panicbox').open=true")
+    A.fill("#panicpw", PW); A.fill("#panic1", "9999"); A.evaluate("$('panicform').requestSubmit()"); A.wait_for_timeout(4000)
+    A.evaluate("lock()"); A.wait_for_timeout(2000)
+    A.fill("#pin", "falsch-falsch"); A.click("#unlock .main"); A.wait_for_timeout(3000)
+    pruef("N10.1", "Mit falschem Passwort bleibt die App gesperrt", A.is_visible("#lock") and not A.is_visible("#home"))
+    A.fill("#pin", "9999"); A.click("#unlock .main"); A.wait_for_timeout(6000)
+    rest = A.evaluate(GERAET_DUMP)
+    pruef("N10.2", "Der Notfall-Code löscht alles auf dem Handy (Speicher und Nachrichten-Datenbank)",
+          A.evaluate("!localStorage.getItem(STORE)") and not kommt_vor(rest, geheim) and ida not in rest)
+
+    pruef("N0.1", "Keine Programmfehler im Browser während des Tests", not FEHLER, "; ".join(FEHLER)[:300])
+    b.close()
+
+srv.shutdown(); shutil.rmtree(WEB, ignore_errors=True); conn.close(); subprocess.run(["dropdb", DBNAME], capture_output=True)
+ok = sum(1 for e in ERG if e[2])
+with open(os.path.join(HIER, "bericht_app.md"), "w", encoding="utf-8") as f:
+    f.write("# onemessagesecret: Nachweis App\n\n")
+    f.write(f"Geprüfte Datei: index.html, SHA-256 {hashlib.sha256(open(os.path.join(APP, 'index.html'), 'rb').read()).hexdigest()}\n\n")
+    f.write(f"Zeit: {time.strftime('%Y-%m-%d %H:%M')}  \nErgebnis: {ok} von {len(ERG)} bestanden\n\n| Nr | Aussage | Ergebnis |\n|---|---|---|\n")
+    for nr, a, o, i in ERG: f.write(f"| {nr} | {a} | {'bestanden' if o else 'FEHLER ' + i} |\n")
+    if HINWEISE: f.write("\nHinweise (keine Prüfung):\n\n" + "".join(f"- {h}\n" for h in HINWEISE))
+print(f"\nErgebnis: {ok} von {len(ERG)} bestanden")
+sys.exit(0 if ok == len(ERG) else 1)

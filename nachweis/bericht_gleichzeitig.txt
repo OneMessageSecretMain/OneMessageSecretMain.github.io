@@ -1,0 +1,10 @@
+BESTANDEN G1 Ein Einmal-Code zur Anmeldung gilt auch bei 20 gleichzeitigen Versuchen nur einmal 
+BESTANDEN G2 25 gleichzeitige Abrufe: kein Einmal-Schlüssel doppelt, höchstens 10 pro Stunde 
+BESTANDEN G3 Ein Prüf-Link lässt sich auch gleichzeitig nur einmal abholen 
+BESTANDEN G4 40 falsche PINs gleichzeitig: Das PIN-Geheimnis ist danach gelöscht 
+BESTANDEN G5 30 neue IDs gleichzeitig von einer Adresse: nur 5 gehen durch 
+BESTANDEN G6 40 große Umschläge gleichzeitig: Der Briefkasten bleibt unter 20 MB 
+BESTANDEN G7 30 große Umschläge gleichzeitig an 30 verschiedene Briefkästen: die Gesamtgrenze lässt genau so viele durch, wie Platz ist (2) 
+BESTANDEN G8 Einwerfen und Abholen gleichzeitig: der Speicher-Zähler stimmt danach genau 
+
+Ergebnis: 8 von 8 bestanden
