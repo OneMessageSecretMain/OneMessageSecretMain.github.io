@@ -45,6 +45,13 @@ async function vapid() {
 }
 
 // Ergebnis: "ok", "gone" (Gerät abgemeldet, wird gelöscht) oder eine Fehlerbeschreibung
+// 118 Bytes, jedes Mal neu: Salz (16), Blockgröße 4096, Schlüssel-Länge 65, Schein-Schlüssel, 32 Bytes Zufall.
+function rauschen(): Uint8Array {
+  const b = crypto.getRandomValues(new Uint8Array(118));
+  b.set([0, 0, 16, 0, 65, 4], 16);
+  return b;
+}
+
 async function ring(endpoint: string, k: { public: string; private: JsonWebKey }): Promise<string> {
   let url: URL;
   try { url = new URL(endpoint); } catch { await db("drop_sub", { p_endpoint: endpoint }); return "gone"; }
@@ -56,13 +63,18 @@ async function ring(endpoint: string, k: { public: string; private: JsonWebKey }
     sub: "https://onemessagesecretmain.github.io",
   }));
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(data));
-  const r = await fetch(endpoint, {
+  // Android-App (Adresse endet auf "#app"): Dort gilt ein leeres Klingeln als ungültig (UnifiedPush: 1 bis 4096 Bytes)
+  // und kann verworfen werden. Deshalb geht Zufall in der Form einer verschlüsselten Nachricht mit. Er bedeutet nichts, die App liest ihn nie.
+  const app = url.hash === "#app";
+  url.hash = "";
+  const r = await fetch(url.href, {
     method: "POST",
     redirect: "manual",
+    ...(app ? { body: rauschen() } : {}),
     headers: {
       TTL: "86400",
       Urgency: "high",
-      "Content-Length": "0",
+      ...(app ? { "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream" } : { "Content-Length": "0" }),
       Authorization: "vapid t=" + data + "." + b64url(sig) + ", k=" + k.public,
     },
   });

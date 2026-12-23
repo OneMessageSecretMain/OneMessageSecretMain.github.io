@@ -1,9 +1,9 @@
 # onemessagesecret: Nachweis App
 
-Geprüfte Datei: index.html, SHA-256 a4d7cc78436dea99f3a9bfd290e8e7a873db8bea7ff597dfde246fefac3bde99
+Geprüfte Datei: index.html, SHA-256 17175cdd22687af88a9fef372827cc3507fa4633bb32ead1c45eb1a7f964ecc3
 
-Zeit: 2026-12-23 16:39  
-Ergebnis: 90 von 90 bestanden
+Zeit: 2026-12-23 19:45  
+Ergebnis: 96 von 96 bestanden
 
 | Nr | Aussage | Ergebnis |
 |---|---|---|
@@ -94,6 +94,12 @@ Ergebnis: 90 von 90 bestanden
 | N28.1 | Kundendienst-Fingerabdruck: Der Wert aus dem Kundendienst-Konto macht den Kundendienst beim Kunden automatisch geprüft, ein falscher Wert nicht | bestanden |
 | N28.2 | In der App steht genau der echte Kundendienst mit Fingerabdruck | bestanden |
 | N23.1 | Halten und Loslassen schickt genau eine Sprachnachricht, Wischen nach links verwirft sie, nach oben oder kurzes Tippen schickt nichts von allein | bestanden |
+| N29.1 | Info-Text: Name, Bild und Info kommen beim Kontakt an und werden nur als Text gezeigt; das verschickte Bild bleibt klein (höchstens 400 Punkte) | bestanden |
+| N29.2 | Info-Text von fremden Geräten: gekürzt, ohne unsichtbare Zeichen, niemand gibt sich als Kundendienst aus, bei Anfragen gar nicht; alte Versionen ohne Info gehen weiter | bestanden |
+| N29.3 | Linie „Neue Nachrichten“ steht genau vor der ersten ungelesenen Nachricht und ist beim nächsten Öffnen weg | bestanden |
+| N29.4 | Foto-Raster: Drei Fotos liegen als Raster, bleiben aber einzelne Nachrichten; ein Foto mit Reaktion steht für sich | bestanden |
+| N29.5 | Die Schriften stecken in der Datei: trotz strenger CSP geladen, ohne Verbindung zu einem Schrift-Server | bestanden |
+| N29.6 | Untere Leiste: führt zu Einstellungen, Chats, Kontakten und Profil und ist auf Unterseiten weg | bestanden |
 | N10.1 | Mit falschem Passwort bleibt die App gesperrt | bestanden |
 | N10.2 | Der Notfall-Code löscht alles auf dem Handy (Speicher und Nachrichten-Datenbank) | bestanden |
 | N0.1 | Keine Programmfehler im Browser während des Tests | bestanden |

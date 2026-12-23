@@ -4,9 +4,9 @@
 # Ergebnis: "GLEICH" heißt, die index.html im Hauptordner ist Byte für Byte der Nachbau.
 set -euo pipefail
 cd "$(dirname "$0")"
-# ---- Bauwerte von Version 1.1.2 (alle öffentlich) ----
-VERSION=1.1.2
-BUILD=5
+# ---- Bauwerte von Version 1.2 (alle öffentlich) ----
+VERSION=1.2
+BUILD=6
 SUPPORT="Q4WUC23W"
 SUPPORT_FP='{"Q4WUC23W":"yre5Yy4JD4OkM_G-"}'
 SUPABASE="https://tcvqeylxzttjqephqgho.supabase.co"
@@ -21,7 +21,8 @@ mkdir -p "$T/a"
 OMS_SUPPORT="$SUPPORT" OMS_SUPPORT_FP="$SUPPORT_FP" OMS_VERSION="$VERSION" OMS_BUILD="$BUILD" \
   python3 -I build_app.py basis-1.25.html ../sw.js "$T/a" "$SUPABASE" "$PUBKEY" "$KONTO" >/dev/null
 python3 -I build_app11.py "$T/a/index.html" hpke.js "$T/b.html" "$VERMITTLER" gateway_oeffentlich.json >/dev/null
-python3 -I build_app111.py "$T/b.html" "$T/index.html" >/dev/null
+python3 -I build_app111.py "$T/b.html" "$T/c.html" >/dev/null
+python3 -I build_app12.py "$T/c.html" "$T/index.html" >/dev/null
 A=$(sha256sum "$T/index.html" | cut -c1-64); B=$(sha256sum ../index.html | cut -c1-64)
 echo "Nachbau index.html:        $A"
 echo "Veröffentlichte index.html: $B"

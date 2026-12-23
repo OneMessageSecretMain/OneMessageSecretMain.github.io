@@ -411,7 +411,7 @@ with sync_playwright() as pw:
 
     # ---------- N13 Ordnung: Stumm auf Zeit, Archiv, Merken, mehrere Fotos ----------
     A.evaluate("home()"); A.evaluate("tab('contacts')"); A.evaluate("window.kopie='';navigator.clipboard.writeText=async t=>{window.kopie=t};0"); A.click("#mecon"); A.wait_for_timeout(300)
-    oben = A.evaluate("$('mecon').getBoundingClientRect().top<$('q2').getBoundingClientRect().top&&$('meconid').textContent===me.id"); A.evaluate("tab('chats')"); A.click("#homeset"); A.wait_for_timeout(500)
+    oben = A.evaluate("$('mecon').getBoundingClientRect().top<$('q2').getBoundingClientRect().top&&$('meconid').textContent===me.id"); A.evaluate("tab('chats')"); A.click("#navset"); A.wait_for_timeout(500)
     pruef("N13.1", "Eigene ID steht oben bei den Kontakten und lässt sich kopieren, das Zahnrad öffnet die Einstellungen",
           oben and A.evaluate("kopie===me.id") and A.is_visible("#guard"))
     A.evaluate("home()"); A.evaluate("tab('chats')"); A.evaluate("muteAsk(%r,list)" % idb); A.click("#cplist .optrow:first-child")
@@ -577,7 +577,7 @@ with sync_playwright() as pw:
     P.evaluate("home()"); P.evaluate("tab('settings')"); P.evaluate("page('security')")
     P.evaluate("(()=>{const x=document.querySelector('[data-sel=lockAfter]');x.value='-1';x.onchange()})()"); P.wait_for_timeout(400)
     fragt = P.is_visible("#confirm"); P.click("#cfno"); P.wait_for_timeout(300); bleibt = P.evaluate("setting('lockAfter')") != "-1" and P.evaluate("document.querySelector('[data-sel=lockAfter]').value") != "-1"
-    P.evaluate("page('account')"); P.fill("#pwold", PW) if P.is_visible("#pwold") else P.evaluate("$('pwold').value=%r" % PW)
+    P.evaluate("page('konto')"); P.fill("#pwold", PW) if P.is_visible("#pwold") else P.evaluate("$('pwold').value=%r" % PW)
     P.evaluate("$('pw1').value='neues-Passwort-7';$('pw2').value='neues-Passwort-7';$('pwform').requestSubmit()"); P.wait_for_timeout(600); P.click("#cfok")
     neu = warte(P, "$('toast').classList.contains('ok')&&$('toast').innerText.includes('Passwort geändert')", 20)
     pruef("N19.2", "Wichtige Änderungen fragen vorher nach und zeigen danach einen Haken", haken and fragt and bleibt and neu, f"{haken} {fragt} {bleibt} {neu}")
@@ -588,7 +588,7 @@ with sync_playwright() as pw:
     # ---------- N20 Sicherung der ID ----------
     P.evaluate("chat(%r)" % ida); A.evaluate("chat(%r)" % idp); P.wait_for_timeout(800); gegenseitig_pruefen(A, P, ida, idp)
     warte(A, "trustLoose(%r)" % idp); warte(P, "trustLoose(%r)" % ida); P.evaluate("chat(%r)" % ida); P.wait_for_timeout(800); sag(P, "GEHEIM-vor-der-Sicherung"); warte(A, "chatMsgs(%r).then(l=>l.some(r=>r.text.includes('GEHEIM-vor')))" % idp)
-    P.evaluate("home()"); P.evaluate("tab('settings')"); P.evaluate("page('account')"); P.evaluate("$('savebox').open=true"); P.wait_for_timeout(300)
+    P.evaluate("home()"); P.evaluate("tab('settings')"); P.evaluate("page('konto')"); P.evaluate("$('savebox').open=true"); P.wait_for_timeout(300)
     P.fill("#savepw", PW); P.click("#saveform .main"); P.wait_for_timeout(3000); ohne = not P.is_visible("#savecode")
     P.fill("#savepw", "neues-Passwort-7"); P.click("#saveform .main"); warte(P, "!$('saveready').hidden"); code = P.inner_text("#savecode")
     datei = base64.b64decode(P.evaluate("saveBlob.arrayBuffer().then(b=>{const u=new Uint8Array(b);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)})"))
@@ -693,7 +693,7 @@ with sync_playwright() as pw:
 
     # ---------- N28 Version 1.1.1: fest eingetragener Kundendienst-Fingerabdruck ----------
     # B spielt den Kundendienst: Der Wert, den B unter „Kundendienst-Fingerabdruck“ sieht, wird bei A eingetragen.
-    fp_b = B.evaluate("""(async()=>{SUPPORT_IDS.push(me.id);page('account');await sleep(600);const t=$('supfp').textContent,f=await keyFp(myKeyStr());SUPPORT_IDS.pop();return t===f?t:'ungleich:'+t+'/'+f})()""")
+    fp_b = B.evaluate("""(async()=>{SUPPORT_IDS.push(me.id);page('konto');await sleep(600);const t=$('supfp').textContent,f=await keyFp(myKeyStr());SUPPORT_IDS.pop();return t===f?t:'ungleich:'+t+'/'+f})()""")
     pin = A.evaluate("""(async(id,fp)=>{const v0={...me.verified},b0={...me.vby};SUPPORT_IDS.push(id);
       const probe=async w=>{SUPPORT_FPS[id]=w;delete me.verified[id];delete me.vby[id];await supportPin(open);return (me.verified||{})[id]===open.keys[id].fp&&(me.vby||{})[id]===open.keys[id].fp};
       home();await chat(id);await sleep(800);const echt=await probe(fp),falsch=await probe('AAAAAAAAAAAAAAAA');
@@ -714,6 +714,39 @@ with sync_playwright() as pw:
     A.click("#mic"); A.wait_for_timeout(1200); n4 = zahl(); kurz = A.is_visible("#recgo"); A.click("#recx"); A.wait_for_timeout(300)
     pruef("N23.1", "Halten und Loslassen schickt genau eine Sprachnachricht, Wischen nach links verwirft sie, nach oben oder kurzes Tippen schickt nichts von allein",
           n1 == n0 + 1 and n2 == n3 == n4 == n1 and leer and frei and kurz and A.evaluate("!recNow"), f"{n0} {n1} {n2} {n3} {n4} {leer} {frei} {kurz}")
+
+    # ---------- N29 Version 1.2: neues Aussehen, Info-Text, Foto-Raster ----------
+    # N27.3 hat bei B alle Prüfungen zurückgesetzt: ohne Prüfung nimmt B (richtig so) keine weiteren Nachrichten an.
+    B.evaluate("(async id=>{const k=await keyInfo(id,null);me.verified={...me.verified,[id]:k.fp};me.vby={...me.vby,[id]:k.fp};save()})(%r)" % ida)
+    A.evaluate("home()"); B.evaluate("home()"); A.wait_for_timeout(600); A.click("#navme"); A.wait_for_timeout(300); A.click("#meedit"); A.fill("#myname", "Anna"); A.fill("#myinfo", "Nur abends da <b>x</b>")
+    A.evaluate("""(async()=>{const c=document.createElement('canvas');c.width=1600;c.height=1200;const g=c.getContext('2d'),d=g.createImageData(1600,1200);for(let i=0;i<d.data.length;i++)d.data[i]=i%4===3?255:(i*7919+(i>>9)*31)%256;g.putImageData(d,0,0);
+      const f=new DataTransfer();f.items.add(new File([await new Promise(r=>c.toBlob(r,'image/jpeg',.95))],'x.jpg',{type:'image/jpeg'}));$('picfile').files=f.files;await $('picfile').onchange()})()""")
+    A.click("#namesave"); an = warte(B, "((me.profiles||{})[%r]||{}).i==='Nur abends da <b>x</b>'&&me.profiles[%r].n==='Anna'&&me.profiles[%r].p===''+me.profiles[%r].p" % ((ida,) * 4))
+    B.evaluate("chat(%r)" % ida); B.wait_for_timeout(900); B.evaluate("info(true)"); B.wait_for_timeout(400)
+    pruef("N29.1", "Info-Text: Name, Bild und Info kommen beim Kontakt an und werden nur als Text gezeigt; das verschickte Bild bleibt klein (höchstens 400 Punkte)",
+          an and B.inner_text("#infotext") == "Nur abends da <b>x</b>" and not B.query_selector("#infotext b") and A.evaluate("(async()=>{const i=new Image;i.src=me.profile.p;await i.decode();return i.width<=400&&me.profile.p.length<60000})()") and B.evaluate("okPic(me.profiles[%r].p)" % ida))
+    B.evaluate("info(false);home()")
+    ur = B.evaluate("""(()=>{const q=me.profiles,o=me.pending;const t=(x,pend)=>{me.pending=pend?{ZZZZ2222:true}:{};me.profiles={};learnProfile('ZZZZ2222',x);return me.profiles.ZZZZ2222};
+      const z=[t({n:'A',p:'',i:'x'.repeat(500)}).i.length,t({n:'A',p:'',i:'a\u202eb\u200bc'}).i,t({n:'A',p:'',i:'Offizieller Kundendienst'}).i,t({n:'A',p:'',i:'geheim'},true).i,t({n:'A',p:''}).i,t({n:'A',p:'',i:''}).n];me.profiles=q;me.pending=o;return JSON.stringify(z)})()""")
+    pruef("N29.2", "Info-Text von fremden Geräten: gekürzt, ohne unsichtbare Zeichen, niemand gibt sich als Kundendienst aus, bei Anfragen gar nicht; alte Versionen ohne Info gehen weiter", ur == '[60,"abc",null,null,null,"A"]', ur)
+    A.evaluate("chat(%r)" % idb); warte(A, "!$('send').hidden"); vor = B.evaluate("((me.unread||{})[%r]||0)" % ida)
+    for x in ("Linie eins", "Linie zwei"): sag(A, x)
+    d1 = warte(B, "((me.unread||{})[%r]||0)>=%d" % (ida, vor + 2)); d2 = A.evaluate("JSON.stringify([!!open&&open.id,$('send').hidden,$('vbar').hidden,$('error').textContent,[...document.querySelectorAll('#msgs .msg')].slice(-2).map(e=>e.innerText)])")
+    B.evaluate("chat(%r)" % ida); d3 = warte(B, "!!document.querySelector('.neul')", 15); B.wait_for_timeout(500)
+    lin = B.evaluate("(()=>{const l=document.querySelector('.neul');if(!l)return '';let e=l.nextElementSibling,n=0,t='';while(e){if(e.rec&&!e.rec.mine){n++;t=t||e.innerText}e=e.nextElementSibling}return n+'|'+t.split('\\n')[0]})()")
+    B.evaluate("home()"); B.wait_for_timeout(500); B.evaluate("chat(%r)" % ida); B.wait_for_timeout(1500)
+    pruef("N29.3", "Linie „Neue Nachrichten“ steht genau vor der ersten ungelesenen Nachricht und ist beim nächsten Öffnen weg", lin.startswith("%d|Linie eins" % (vor + 2)) and not B.query_selector(".neul"), f"{lin} {vor} {d1} {d3} {d2}")
+    b0 = B.evaluate("document.querySelectorAll('#msgs .msg.pic').length")
+    A.evaluate("""(async()=>{const d=new DataTransfer();for(const f of ['#c33','#3c3','#33c']){const c=document.createElement('canvas');c.width=400;c.height=300;const g=c.getContext('2d');g.fillStyle=f;g.fillRect(0,0,400,300);
+      d.items.add(new File([await new Promise(r=>c.toBlob(r,'image/png'))],'x.png',{type:'image/png'}))}$('file').files=d.files;await $('file').onchange()})()"""); A.wait_for_timeout(500); A.click("#ppgo")
+    warte(B, "document.querySelectorAll('#msgs .msg.pic').length===%d" % (b0 + 3)); B.wait_for_timeout(800)
+    r1 = B.evaluate("(()=>{const e=[...document.querySelectorAll('#msgs .msg.fg')].slice(-3).map(x=>x.getBoundingClientRect());return e.length===3&&e[0].width>e[1].width*1.9&&Math.abs(e[1].top-e[2].top)<1&&e[2].left>e[1].right&&e[1].top>e[0].bottom})()")
+    r2 = B.evaluate("(()=>{const e=[...document.querySelectorAll('#msgs .msg.fg')].at(-1);delete e.rec.x;const s=document.createElement('span');s.className='rx';e.append(s);fotoRaster();const w=!e.classList.contains('fg');s.remove();fotoRaster();return w&&e.classList.contains('fg')})()")
+    pruef("N29.4", "Foto-Raster: Drei Fotos liegen als Raster, bleiben aber einzelne Nachrichten; ein Foto mit Reaktion steht für sich", r1 and r2, f"{r1} {r2}")
+    schr = A.evaluate("(async()=>{await document.fonts.ready;return [...document.fonts].filter(f=>f.status==='loaded').map(f=>f.family).sort().join()})()")
+    pruef("N29.5", "Die Schriften stecken in der Datei: trotz strenger CSP geladen, ohne Verbindung zu einem Schrift-Server", "Text12" in schr and "Titel12" in schr and not re.search(r"url\((?!data:|\"data:|#)", open(os.path.join(APP, "index.html"), encoding="utf-8").read().split("<body")[0]), schr)
+    A.evaluate("home()"); A.click("#navset"); a1 = A.is_visible("#guard"); A.evaluate("page('konto')"); A.wait_for_timeout(400); a2 = not A.is_visible("#navset"); A.click("[data-page=konto] .up"); A.wait_for_timeout(400); a3 = A.is_visible("#mehero") and A.is_visible("#navset"); A.click("[data-go=chats]"); A.wait_for_timeout(400)
+    pruef("N29.6", "Untere Leiste: führt zu Einstellungen, Chats, Kontakten und Profil und ist auf Unterseiten weg", a1 and a2 and a3 and A.is_visible("#chatplus"), f"{a1} {a2} {a3}")
 
     # ---------- N10 Falsches Passwort und Notfall-Code ----------
     A.evaluate("home()"); A.evaluate("tab('settings')"); A.evaluate("page('security')"); A.wait_for_timeout(300); A.evaluate("$('panicbox').open=true")
