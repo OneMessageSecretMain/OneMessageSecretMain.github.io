@@ -1,4 +1,4 @@
-# Nachweise für One Message Secret (Version 1.1.1)
+# Nachweise für One Message Secret (Version 1.1.2)
 
 Dieser Ordner belegt, was One Message Secret über seine Sicherheit sagt. Jede Aussage hat einen Test,
 den du selbst laufen lassen kannst. Die Tests stammen vom Entwickler; eine unabhängige Prüfung
@@ -20,6 +20,11 @@ und PIN gibt er Server B einen stündlich wechselnden Prüfwert mit, aus dem sic
 Umschläge abgeben und Lesen bekommen keinen Prüfwert, damit Server B Absender nicht gruppieren kann.
 Damit die App beim Abrufen nicht ständig fragen muss (Gratis-Grenzen), wartet Server B bis zu 8 Sekunden auf neue Post (länger bricht Supabase die Anfrage ab).
 Die App prüft bei jedem Start selbst, ob Server B ihre IP sieht, und warnt sonst dauerhaft.
+
+## Neu in Version 1.1.2: neuer Schlüssel für Server B
+
+Nur der öffentliche Schlüssel von Server B wurde ausgetauscht (`gateway_oeffentlich.json`). Verschlüsselung, IDs,
+Prüfungen und Funktionen sind unverändert.
 
 ## Neu in Version 1.1.1: Nachbauen
 

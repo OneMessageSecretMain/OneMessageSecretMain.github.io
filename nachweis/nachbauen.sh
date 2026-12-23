@@ -4,9 +4,9 @@
 # Ergebnis: "GLEICH" heißt, die index.html im Hauptordner ist Byte für Byte der Nachbau.
 set -euo pipefail
 cd "$(dirname "$0")"
-# ---- Bauwerte von Version 1.1.1 (alle öffentlich) ----
-VERSION=1.1.1
-BUILD=4
+# ---- Bauwerte von Version 1.1.2 (alle öffentlich) ----
+VERSION=1.1.2
+BUILD=5
 SUPPORT="Q4WUC23W"
 SUPPORT_FP='{"Q4WUC23W":"yre5Yy4JD4OkM_G-"}'
 SUPABASE="https://tcvqeylxzttjqephqgho.supabase.co"

@@ -1,8 +1,8 @@
 # onemessagesecret: Nachweis App
 
-Geprüfte Datei: index.html, SHA-256 412ce036d8dd609b1388f744e295ca82e03991bcf994f77759b6a162a2c37858
+Geprüfte Datei: index.html, SHA-256 a4d7cc78436dea99f3a9bfd290e8e7a873db8bea7ff597dfde246fefac3bde99
 
-Zeit: 2026-12-22 16:05  
+Zeit: 2026-12-23 16:39  
 Ergebnis: 90 von 90 bestanden
 
 | Nr | Aussage | Ergebnis |
@@ -100,4 +100,4 @@ Ergebnis: 90 von 90 bestanden
 
 Hinweise (keine Prüfung):
 
-- Gratis-Grenzen: Eine offene, ruhige App macht 8 Anfragen in 60 s, also etwa 480 pro Stunde (davon 8 Abrufe). Cloudflare: 100.000 pro Tag; Supabase: 500.000 Aufrufe pro Monat = etwa 16.600 pro Tag -> etwa 34 Stunden offene App pro Tag für alle zusammen.
+- Gratis-Grenzen: Eine offene, ruhige App macht 7 Anfragen in 60 s, also etwa 420 pro Stunde (davon 7 Abrufe). Cloudflare: 100.000 pro Tag; Supabase: 500.000 Aufrufe pro Monat = etwa 16.600 pro Tag -> etwa 39 Stunden offene App pro Tag für alle zusammen.
