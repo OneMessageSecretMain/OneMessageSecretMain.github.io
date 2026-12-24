@@ -1,4 +1,4 @@
-# Nachweise für One Message Secret (Version 1.4.1)
+# Nachweise für One Message Secret (Version 1.5)
 
 Dieser Ordner belegt, was One Message Secret über seine Sicherheit sagt. Jede Aussage hat einen Test,
 den du selbst laufen lassen kannst. Die Tests stammen vom Entwickler; eine unabhängige Prüfung
@@ -20,6 +20,18 @@ und PIN gibt er Server B einen stündlich wechselnden Prüfwert mit, aus dem sic
 Umschläge abgeben und Lesen bekommen keinen Prüfwert, damit Server B Absender nicht gruppieren kann.
 Damit die App beim Abrufen nicht ständig fragen muss (Gratis-Grenzen), wartet Server B bis zu 8 Sekunden auf neue Post (länger bricht Supabase die Anfrage ab).
 Die App prüft bei jedem Start selbst, ob Server B ihre IP sieht, und warnt sonst dauerhaft.
+
+## Neu in Version 1.5: Dateien, Alles aus dem Chat, Rückgängig, Schriftart
+
+- **Dateien** reisen wie Videos: verschlüsselt in Teilen, jeder Teil mit eigenem Schlüssel. Der Server sieht weder Namen noch Art (N34.1 bis N34.3).
+  Höchstens etwa 5 MB, in großen Gruppen weniger. Die Datei bleibt unverändert, darauf weist die App vor dem Senden hin.
+- **Rückgängig:** Gelöschtes verschwindet sofort aus dem Speicher und liegt nur 5 Sekunden im Arbeitsspeicher (N34.6).
+- **Notfall-Code:** ab 6 Zeichen, Argon2id. Das Feld im Gerätespeicher ist immer gefüllt, so sieht man nicht, ob es einen Code gibt (N34.7).
+- **Umzugs-Datei:** 16-stelliger Code und Argon2id wie bei der Sicherung, keine ID im Dateinamen (N34.8). Alte Dateien gehen weiter.
+- **Rechner-Tarnung:** kein verräterischer Text mehr auf der Sperre (N34.9). Unbekannte Steuerzeilen werden nie roh angezeigt (N34.4).
+- Schriftart wählbar (`schriften15.json`: Nunito, Newsreader, Atkinson Hyperlegible Next, alle SIL Open Font License 1.1) und viele kleine Verbesserungen.
+
+`basis-1.25.txt` hieß bisher `.html`. Als Textdatei lässt sich die alte Fassung nicht mehr als Seite öffnen.
 
 ## Neu in Version 1.4.1: Sicherheits-Reparatur
 
@@ -68,7 +80,7 @@ erklärt die App, warum sie nicht startet, statt mit einer Fehlermeldung abzubre
 | Datei | Was sie belegt |
 |---|---|
 | `nachbauen.sh` | Baut die App aus dem Quellcode nach und vergleicht mit der veröffentlichten `index.html` („GLEICH“) |
-| `basis-1.25.html`, `build_app.py`, `build_app11.py`, `build_app111.py`, `build_app12.py`, `app12.css`, `app12.js`, `schriften.json`, `build_app13.py`, `app13.css`, `app13.js`, `schriften13.json`, `build_app14.py`, `app14.css`, `app14.js`, `englisch14.json`, `build_app141.py`, `hpke.js`, `gateway_oeffentlich.json` | Quellcode und Bau-Skripte dafür (nur Python, keine Pakete) |
+| `basis-1.25.txt`, `build_app.py`, `build_app11.py`, `build_app111.py`, `build_app12.py`, `app12.css`, `app12.js`, `schriften.json`, `build_app13.py`, `app13.css`, `app13.js`, `schriften13.json`, `build_app14.py`, `app14.css`, `app14.js`, `englisch14.json`, `build_app141.py`, `build_app15.py`, `app15.css`, `app15.js`, `englisch15.json`, `schriften15.json`, `hpke.js`, `gateway_oeffentlich.json` | Quellcode und Bau-Skripte dafür (nur Python, keine Pakete) |
 | `pruefsummen.md` | Prüfsumme (SHA-256) jeder veröffentlichten Version zum Vergleichen |
 | `signatur_pruefen.py` | Ob `index.html` wirklich vom Entwickler unterschrieben ist |
 | `schema.sql` | Der komplette Server: alle Tabellen, Funktionen und Rechte, ohne Daten |
@@ -81,7 +93,7 @@ erklärt die App, warum sie nicht startet, statt mit einer Fehlermeldung abzubre
 | `testserver.py`, `vermittler_lokal.mjs`, `umschlag.py` | Lokaler Nachbau von Server A und B für die Prüfungen; `umschlag.py` ist eine unabhängige Gegenseite mit pyhpke |
 | `kontrolle_echter_server.sql` | Abgleich: läuft auf dem echten Server genau dieser Code? |
 | `notify.ts` | Die Funktion für Benachrichtigungen (ohne Inhalt, ohne Absender) |
-| `app_nachweis.py` | Prüfungen an der echten App über den echten Server A und B gegen den echten Server-Code (N1 bis N33) |
+| `app_nachweis.py` | Prüfungen an der echten App über den echten Server A und B gegen den echten Server-Code (N1 bis N34) |
 | `gleichzeitig_nachweis.py` | 8 Prüfungen: Die Grenzen am Server halten auch bei vielen gleichzeitigen Anfragen, auch die Gesamtgrenze über alle Briefkästen (G1 bis G8) |
 | `update_nachweis.py` | 13 Prüfungen am Update-Schutz (U1 bis U13) und seine bekannte Lücke (Austausch von `sw.js`) |
 | `bericht_*.md`, `bericht_server.txt`, `bericht_gleichzeitig.txt` | Ergebnisse des letzten Laufs |
@@ -189,7 +201,7 @@ Erwartet: „alles gleich“ und bei beiden Schutz-Zeilen „ja“.
 bash nachbauen.sh
 ```
 
-Baut aus `basis-1.25.html` (One Message 1.25, Prüfsumme `aaa37b09…`, die letzte veröffentlichte Version vor
+Baut aus `basis-1.25.txt` (One Message 1.25, Prüfsumme `aaa37b09…`, die letzte veröffentlichte Version vor
 dem Neustart als One Message Secret) mit den drei Bau-Skripten die App und vergleicht Byte für Byte mit der
 `index.html` im Hauptordner. Erwartet: „GLEICH“. Alle Bauwerte stehen oben im Skript und sind öffentlich.
 Grenze: Der Nachbau beginnt bei 1.25; wie 1.25 aus älteren Versionen entstand, belegt er nicht.

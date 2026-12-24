@@ -1,9 +1,9 @@
 # onemessagesecret: Nachweis App
 
-Geprüfte Datei: index.html, SHA-256 df1fbcbeeee61c92f8c733aa6ce774c462bbc7b9a7ad2e498581ac815950913c
+Geprüfte Datei: index.html, SHA-256 2c606b60c8868984d1912ff821efeb42bf243c82ed8f0b3681c9e23f8c9d5c7b
 
-Zeit: 2026-12-24 20:14  
-Ergebnis: 109 von 109 bestanden
+Zeit: 2026-12-24 22:32  
+Ergebnis: 118 von 118 bestanden
 
 | Nr | Aussage | Ergebnis |
 |---|---|---|
@@ -113,6 +113,15 @@ Ergebnis: 109 von 109 bestanden
 | N32.9 | Escape und Zurück schließen immer nur das oberste Fenster | bestanden |
 | N33.1 | Eine kaputte Gruppen-Einladung von einem bestätigten Kontakt wird verworfen, die Chatliste und echte Gruppen gehen weiter | bestanden |
 | N33.2 | Wer mit Version 1.4 schon ausgesperrt war, kommt mit 1.4.1 wieder in seine App | bestanden |
+| N34.1 | Eine Datei kommt vollständig und unverändert mit ihrem Namen an | bestanden |
+| N34.2 | Der Server sieht weder Namen noch Art noch Inhalt der Datei, nur Umschläge in den festen Größen | bestanden |
+| N34.3 | Dateinamen werden gesäubert (keine Ordner, keine unsichtbaren oder umdrehenden Zeichen), kaputte Angaben verworfen | bestanden |
+| N34.4 | Unbekannte Steuerzeilen zeigt die App nie roh an | bestanden |
+| N34.5 | Alles aus dem Chat zeigt die Datei nach Monat, Zurück schließt nur diese Seite | bestanden |
+| N34.6 | Gelöscht wird sofort wirklich, Rückgängig holt alles samt Datei zurück, nach 5 Sekunden ist auch der Zwischenspeicher leer | bestanden |
+| N34.7 | Dem Gerätespeicher sieht man nicht an, ob es einen Notfall-Code gibt: Das Feld ist immer gefüllt | bestanden |
+| N34.8 | Umzugs-Datei: 16-stelliger Code mit Argon2id wie bei der Sicherung, keine ID im Dateinamen | bestanden |
+| N34.9 | Getarnt als Rechner steht nichts da, was die App verrät | bestanden |
 | N10.1 | Mit falschem Passwort bleibt die App gesperrt | bestanden |
 | N10.2 | Der Notfall-Code löscht alles auf dem Handy (Speicher und Nachrichten-Datenbank) | bestanden |
 | N0.1 | Keine Programmfehler im Browser während des Tests | bestanden |

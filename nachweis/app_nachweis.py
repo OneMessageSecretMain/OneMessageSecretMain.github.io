@@ -390,7 +390,7 @@ with sync_playwright() as pw:
     vorher = B.evaluate("offen.length"); B.evaluate("document.querySelector('#msgs .lnk').click()"); B.wait_for_timeout(400); B.click("#cfok"); B.wait_for_timeout(300)
     off = B.evaluate("offen")
     pruef("N12.5", "Links öffnen erst nach Rückfrage mit der echten Adresse, ohne Vorschau und ohne Herkunft zu verraten",
-          links == [["https://boese.example/@signal.org.html", "boese.example/@signal.org.html", "boese.example"]] and text == "boese.example öffnen?" and vorher == 0 and len(off) == 1 and "noreferrer" in off[0][2]
+          links == [["https://boese.example/@signal.org.html", "boese.example/@signal.org…", "boese.example"]] and text == "boese.example öffnen?" and vorher == 0 and len(off) == 1 and "noreferrer" in off[0][2]
           and not any("boese.example" in x[1] for x in NETZ[n0:]))
 
     ANDERER = idg; A.evaluate("addContact(%r)" % idg)
@@ -823,13 +823,43 @@ with sync_playwright() as pw:
     pruef("N33.2", "Wer mit Version 1.4 schon ausgesperrt war, kommt mit 1.4.1 wieder in seine App", heil, f"{auf} {heil}")
     M.context.close(); K.context.close()
 
+    # ---------- N34 Version 1.5: Dateien, Alles aus dem Chat, Rückgängig, Tarnung, Notfall-Feld, Umzug ----------
+    _, M = browser(b, "M"); idm = anlegen(M); _, K = browser(b, "K"); idk = anlegen(K)
+    M.evaluate("addContact(%r)" % idk); K.evaluate("addContact(%r)" % idm); gegenseitig_pruefen(M, K, idm, idk)
+    for x, y in ((M, idk), (K, idm)): warte(x, "mineOk(%r)&&(me.vby||{})[%r]" % (y, y), 60)
+    M.evaluate("chat(%r)" % idk); K.evaluate("chat(%r)" % idm); M.wait_for_timeout(1200); vor = len(NETZ)
+    inhalt = os.urandom(900000); M.set_input_files("#dfile", {"name": "Geheimplan-Zebra.pdf", "mimeType": "application/pdf", "buffer": inhalt}); M.wait_for_timeout(300); M.click("#fen14 .kn14")
+    an = warte(K, "document.querySelectorAll('#msgs .dat15').length===1", 60); da = K.evaluate("chatMsgs(open.id).then(async l=>{const r=l.find(isDat);return [datInfo(r).n,await bigGet('v',r.mid)]})") if an else ["", ""]
+    pruef("N34.1", "Eine Datei kommt vollständig und unverändert mit ihrem Namen an", da[0] == "Geheimplan-Zebra.pdf" and base64.b64decode(da[1]) == inhalt, da[0])
+    offen = [n for n in NETZ[vor:] if "Zebra" in str(n) or ".pdf" in str(n) or base64.b64encode(inhalt).decode()[3000:3060] in str(n)]
+    pruef("N34.2", "Der Server sieht weder Namen noch Art noch Inhalt der Datei, nur Umschläge in den festen Größen", not offen, str(offen)[:200])
+    namen = K.evaluate("['../../a.txt','x\\u202egnp.exe','a\\u0000b.pdf','...','C:\\\\x\\\\y.doc','n'.repeat(300)+'.pdf'].map(datName)")
+    boes = K.evaluate("[{n:['a'],s:1,x:'A'.repeat(43)+'='},{n:'a',s:-1,x:'A'.repeat(43)+'='},{n:'a',s:1,x:'kurz'},null].map(datMeta)")
+    pruef("N34.3", "Dateinamen werden gesäubert (keine Ordner, keine unsichtbaren oder umdrehenden Zeichen), kaputte Angaben verworfen", namen[:5] == ["a.txt", "xgnp.exe", "ab.pdf", "Datei", "y.doc"] and len(namen[5]) <= 80 and namen[5].endswith(".pdf") and boes == [None] * 4, f"{namen} {boes}")
+    M.evaluate("([z,t])=>pair(z).then(p=>send(p,t,true))", [idk, "\0xyz:geheim"]); M.evaluate("([z,t])=>pair(z).then(p=>send(p,t,true))", [idk, "danach"]); warte(K, "chatMsgs(%r).then(l=>l.some(x=>x.text==='danach'))" % idm, 40)
+    pruef("N34.4", "Unbekannte Steuerzeilen zeigt die App nie roh an", not any("xyz" in x for x in blasen(K)) and any("aktualisiere" in x for x in blasen(K)))
+    K.evaluate("info(true)"); K.wait_for_timeout(700); zeile = K.inner_text("#mediaz15"); K.evaluate("$('mediaz15').firstChild.click()"); K.wait_for_timeout(500); seite = K.inner_text("#s14in"); zu = K.evaluate("zurueck14()&&$('seite14').hidden"); K.evaluate("info(false)")
+    pruef("N34.5", "Alles aus dem Chat zeigt die Datei nach Monat, Zurück schließt nur diese Seite", "1 Datei" in zeile and "Geheimplan-Zebra.pdf" in seite and zu, f"{zeile!r} {seite[:80]!r}")
+    zahl = "Promise.all([tx('msgs','readonly',o=>o.count()),tx('out','readonly',o=>o.count())])"
+    v0 = K.evaluate(zahl); K.evaluate("home()"); K.wait_for_timeout(500); K.evaluate("document.querySelector('#chats .swipe .del').click()"); K.wait_for_timeout(900); v1 = K.evaluate(zahl); K.click("#undo15 button"); K.wait_for_timeout(900); v2 = K.evaluate(zahl)
+    K.evaluate("document.querySelector('#chats .swipe .del').click()"); K.wait_for_timeout(6000); ende = K.evaluate("undo15===null&&$('undo15').hidden")
+    pruef("N34.6", "Gelöscht wird sofort wirklich, Rückgängig holt alles samt Datei zurück, nach 5 Sekunden ist auch der Zwischenspeicher leer", v1 == [0, 0] and v2 == v0 and ende, f"{v0} {v1} {v2} {ende}")
+    roh = json.loads(K.evaluate("localStorage.getItem(STORE)"))
+    pruef("N34.7", "Dem Gerätespeicher sieht man nicht an, ob es einen Notfall-Code gibt: Das Feld ist immer gefüllt", len(roh["panic"]["h"]) == 44 and roh["panic"]["v"] == 2 and "panicOn" not in roh and not K.evaluate("me.panicOn"))
+    K.evaluate("home();tab('settings');page('konto')"); K.fill("#movepw", PW) if K.is_visible("#movepw") else K.evaluate("p=>{$('movepw').value=p}", PW); K.evaluate("$('moveform').requestSubmit()"); warte(K, "!$('moveready').hidden", 30)
+    um = K.evaluate("moveBlob.slice(0,7).text().then(t=>[t,moveName,$('movecode').textContent.replace(/-/g,'').length])")
+    pruef("N34.8", "Umzugs-Datei: 16-stelliger Code mit Argon2id wie bei der Sicherung, keine ID im Dateinamen", um == ["OMMOVE2", "OneMessageSecret-Umzug.onemessage", 16], str(um))
+    M.evaluate("me.q={mode:'calc',v:2,dev:true,salt:'AAAA',saltV:'AAAA',iv:'AAAA',locked:'AAAA',tag:1};save();flushSave()"); M.evaluate("lock()"); M.wait_for_timeout(2000); sicht = M.evaluate("document.body.innerText")
+    pruef("N34.9", "Getarnt als Rechner steht nichts da, was die App verrät", M.is_visible("#ckeys") and not re.search(r"Chat|Message|Secret|verschl|Passwort|Version", sicht), sicht[:200])
+    M.context.close(); K.context.close()
+
     # ---------- N10 Falsches Passwort und Notfall-Code ----------
     A.evaluate("home()"); A.evaluate("tab('settings')"); A.evaluate("page('security')"); A.wait_for_timeout(300); A.evaluate("$('panicbox').open=true")
-    A.fill("#panicpw", PW); A.fill("#panic1", "9999"); A.evaluate("$('panicform').requestSubmit()"); A.wait_for_timeout(4000)
+    A.fill("#panicpw", PW); A.fill("#panic1", "999999"); A.evaluate("$('panicform').requestSubmit()"); A.wait_for_timeout(4000)
     A.evaluate("lock()"); A.wait_for_timeout(2000)
     A.fill("#pin", "falsch-falsch"); A.click("#unlock .main"); A.wait_for_timeout(3000)
     pruef("N10.1", "Mit falschem Passwort bleibt die App gesperrt", A.is_visible("#lock") and not A.is_visible("#home"))
-    A.fill("#pin", "9999"); A.click("#unlock .main"); A.wait_for_timeout(6000)
+    A.fill("#pin", "999999"); A.click("#unlock .main"); A.wait_for_timeout(6000)
     rest = A.evaluate(GERAET_DUMP)
     pruef("N10.2", "Der Notfall-Code löscht alles auf dem Handy (Speicher und Nachrichten-Datenbank)",
           A.evaluate("!localStorage.getItem(STORE)") and not kommt_vor(rest, geheim) and ida not in rest)
