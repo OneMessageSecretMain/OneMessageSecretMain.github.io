@@ -1,8 +1,8 @@
-# Nachweis Server A (Vermittler) und Server B (Eingang), Version 1.1
+# Nachweis Server A (Vermittler) und Server B (Eingang), Version 1.2
 
-Erzeugt mit vermittler_nachweis.py am 22.12.2026 15:55.
+Erzeugt mit vermittler_nachweis.py am 24.12.2026 20:16.
 
-**Ergebnis: 23 von 23 bestanden**
+**Ergebnis: 25 von 25 bestanden**
 
 | Nr | Prüfung | Ergebnis |
 |---|---|---|
@@ -27,5 +27,7 @@ Erzeugt mit vermittler_nachweis.py am 22.12.2026 15:55.
 | V4.4 | Server B speichert nur Prüfwerte: verschiedene Adressen ergeben verschiedene Werte, keine IP in der Datenbank | bestanden |
 | V5.1 | Leerer Briefkasten: Server B wartet (Test: 6 s) und fragt intern nach, die App macht dabei nur 1 Anfrage | bestanden |
 | V5.2 | Kommt während des Wartens Post, antwortet Server B sofort (unter 2 Sekunden nach dem Einwerfen) | bestanden |
-| V5.3 | Umschläge abgeben: Server B zählt alle im gemeinsamen Topf, kein Wert pro Absender | bestanden |
+| V5.3 | Umschläge abgeben: Server B zählt nur pro Empfänger-Briefkasten, kein Wert zum Absender | bestanden |
+| V7.1 | IPv6: Alle Adressen eines Anschlusses (/64) teilen sich eine Grenze, andere Anschlüsse sind nicht betroffen | bestanden |
+| V7.2 | Zu große Anfragen weist Server A sofort ab, der größte echte Umschlag der App passt | bestanden |
 | V6.1 | Fehlt der Tresor-Eintrag, wird der Prüfwert von Server A nicht anerkannt: alle Handys teilen sich einen strengen Topf (sicherer Standard) | bestanden |

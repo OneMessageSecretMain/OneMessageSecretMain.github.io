@@ -1,9 +1,9 @@
 # onemessagesecret: Nachweis App
 
-Geprüfte Datei: index.html, SHA-256 bee85577ed5d7f08a38f900d52147cf5167a7a07ef99a34d29e78ffa0ef9094a
+Geprüfte Datei: index.html, SHA-256 df1fbcbeeee61c92f8c733aa6ce774c462bbc7b9a7ad2e498581ac815950913c
 
-Zeit: 2026-12-24 10:20  
-Ergebnis: 107 von 107 bestanden
+Zeit: 2026-12-24 20:14  
+Ergebnis: 109 von 109 bestanden
 
 | Nr | Aussage | Ergebnis |
 |---|---|---|
@@ -111,6 +111,8 @@ Ergebnis: 107 von 107 bestanden
 | N32.7 | Weiterleiten zeigt den Namen der Gruppe statt der Kennung, und der Wechsel zwischen zwei Chats zeigt sofort die Nachrichten | bestanden |
 | N32.8 | Sicherheitsstatus sagt ehrlich, dass eine unabhängige Prüfung fehlt, und nennt ungeprüfte Kontakte | bestanden |
 | N32.9 | Escape und Zurück schließen immer nur das oberste Fenster | bestanden |
+| N33.1 | Eine kaputte Gruppen-Einladung von einem bestätigten Kontakt wird verworfen, die Chatliste und echte Gruppen gehen weiter | bestanden |
+| N33.2 | Wer mit Version 1.4 schon ausgesperrt war, kommt mit 1.4.1 wieder in seine App | bestanden |
 | N10.1 | Mit falschem Passwort bleibt die App gesperrt | bestanden |
 | N10.2 | Der Notfall-Code löscht alles auf dem Handy (Speicher und Nachrichten-Datenbank) | bestanden |
 | N0.1 | Keine Programmfehler im Browser während des Tests | bestanden |

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""onemessagesecret: Nachweis für Server A (Vermittler) und Server B (Eingang), Version 1.1.
+"""onemessagesecret: Nachweis für Server A (Vermittler) und Server B (Eingang), Version 1.2.
 
 Startet den echten Vermittler (vermittler.js) und den echten Eingang (gateway.ts) in Deno vor einer
 frischen Datenbank mit schema.sql und greift sie an: falsche Geheimnisse, veränderte Bytes, getarnte
@@ -143,10 +143,19 @@ try:
     th.join(20)
     pruef("V5.2", "Kommt während des Wartens Post, antwortet Server B sofort (unter 2 Sekunden nach dem Einwerfen)",
           o and o["s"] == 200 and ergebnis.get("o") and env in ergebnis["o"]["b"] and ergebnis["t"] < 2.0 + 2.0, (o, ergebnis))
-    hashes = ST.db("select distinct ip_hash from public.rate_log where kind = 'put'")
-    import hashlib as _h
-    pruef("V5.3", "Umschläge abgeben: Server B zählt alle im gemeinsamen Topf, kein Wert pro Absender",
-          hashes == [(_h.sha256(b"onemessage-vermittler").hexdigest(),)], hashes)
+    pc = ST.db("select box, klein from public.put_count"); rl = ST.db("select count(*) from public.rate_log where kind in ('put','gross')")[0][0]
+    pruef("V5.3", "Umschläge abgeben: Server B zählt nur pro Empfänger-Briefkasten, kein Wert zum Absender",
+          rl == 0 and B in [b for b, _ in pc], (rl, pc))
+
+    # ---------- V7 Version 1.2 ----------
+    def viele(ips, gruppe):
+        return [post(ST.RELAY + "/r/" + gruppe, bytes(60), {"cf-connecting-ip": ip, "Content-Type": "text/plain", "Origin": ORIGIN})[0] for ip in ips]
+    while time.time() % 60 > 40: time.sleep(1)
+    a = viele([f"2001:db8:1:2::{i:x}" for i in range(1, 16)], "register"); b = viele([f"2001:db8:1:{i:x}::1" for i in range(3, 9)], "register")
+    pruef("V7.1", "IPv6: Alle Adressen eines Anschlusses (/64) teilen sich eine Grenze, andere Anschlüsse sind nicht betroffen",
+          a.count(429) == 5 and 429 not in b, (a, b))
+    g = [post(ST.RELAY + "/r/" + gr, bytes(n), {"cf-connecting-ip": "198.51.100.77", "Content-Type": "text/plain", "Origin": ORIGIN})[0] for gr, n in (("put", 800001), ("register", 270001), ("put", 786487))]
+    pruef("V7.2", "Zu große Anfragen weist Server A sofort ab, der größte echte Umschlag der App passt", g[0] == 413 and g[1] == 413 and g[2] != 413, g)
 
     # ---------- V6 Ohne Tresor-Eintrag ----------
     ST.db("delete from vault.decrypted_secrets"); t6 = ST.db("select now()")[0][0]
@@ -161,7 +170,7 @@ finally:
 ok = sum(1 for e in ERG if e[2])
 print(f"\nErgebnis: {ok} von {len(ERG)} bestanden")
 with open(os.path.join(HIER, "bericht_vermittler.md"), "w", encoding="utf-8") as f:
-    f.write("# Nachweis Server A (Vermittler) und Server B (Eingang), Version 1.1\n\n")
+    f.write("# Nachweis Server A (Vermittler) und Server B (Eingang), Version 1.2\n\n")
     f.write(f"Erzeugt mit vermittler_nachweis.py am {time.strftime('%d.%m.%Y %H:%M')}.\n\n**Ergebnis: {ok} von {len(ERG)} bestanden**\n\n| Nr | Prüfung | Ergebnis |\n|---|---|---|\n")
     for nr, a, g, info in ERG: f.write(f"| {nr} | {a} | {'bestanden' if g else 'FEHLER'} |\n")
 sys.exit(0 if ok == len(ERG) else 1)

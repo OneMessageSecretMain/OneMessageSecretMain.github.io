@@ -805,6 +805,24 @@ with sync_playwright() as pw:
     pruef("N32.9", "Escape und Zurück schließen immer nur das oberste Fenster", e1 and e2 and W.is_visible("#home"), f"{e1} {e2}")
     V.context.close(); W.context.close()
 
+    # ---------- N33 Version 1.4.1: kaputte Nachrichten von einem bestätigten Kontakt mit veränderter App ----------
+    _, M = browser(b, "M"); idm = anlegen(M); _, K = browser(b, "K"); idk = anlegen(K)
+    M.evaluate("addContact(%r)" % idk); K.evaluate("addContact(%r)" % idm); gegenseitig_pruefen(M, K, idm, idk)
+    warte(M, "mineOk(%r)" % idk, 60); warte(K, "mineOk(%r)" % idm, 60)
+    def roh33(t): return M.evaluate("([z,t])=>pair(z).then(p=>send(p,t,true)).then(()=>'ok',e=>'!'+e.message)", [idk, t])
+    J = json.dumps
+    for t in ["\0group:" + J({"g": "A" * 16, "n": "Test", "m": [idm, idk, ["ABCDEFGH"]]}) + "\nx", "\0group:" + J({"g": "C" * 16, "n": "Echt", "m": [idm, idk], "a": [None, {}, [idk]]}) + "\nhallo",
+              "\0react:" + J({"e": "☑", "id": ["A" * 16], "w": ["ABCDEFGH"], "v": [0]}), "\0vok:" + J({"t": ["A" * 22], "p": ["A" * 43]}), "\0react:" + J({"id": "__proto__", "e": "👍"}), "Probe33"]: roh33(t)
+    da = warte(K, "chatMsgs(%r).then(l=>l.some(x=>x.text==='Probe33'))" % idm, 60)
+    liste = K.evaluate("(()=>{try{home();list();return 'ok'}catch(e){return String(e)}})()"); gr = K.evaluate("Object.values(me.groups||{}).map(g=>g.name)")
+    pruef("N33.1", "Eine kaputte Gruppen-Einladung von einem bestätigten Kontakt wird verworfen, die Chatliste und echte Gruppen gehen weiter", da and liste == "ok" and gr == ["Echt"], f"{da} {liste} {gr}")
+    # So sah der Speicher eines Betroffenen mit Version 1.4 aus
+    K.evaluate("([a,b])=>{me.groups={...me.groups,['Z'.repeat(16)]:{name:'Kaputt',members:[a,b,['ABCDEFGH']]}};save();flushSave()}", [idm, idk])
+    K.reload(); K.wait_for_timeout(1200); K.fill("#pin", PW); K.evaluate("$('unlock').requestSubmit()"); auf = warte(K, "!$('home').hidden&&!!priv", 40)
+    heil = auf and K.evaluate("(()=>{try{list();return Object.values(me.groups).every(g=>g.members.every(x=>typeof x==='string'))}catch(e){return false}})()")
+    pruef("N33.2", "Wer mit Version 1.4 schon ausgesperrt war, kommt mit 1.4.1 wieder in seine App", heil, f"{auf} {heil}")
+    M.context.close(); K.context.close()
+
     # ---------- N10 Falsches Passwort und Notfall-Code ----------
     A.evaluate("home()"); A.evaluate("tab('settings')"); A.evaluate("page('security')"); A.wait_for_timeout(300); A.evaluate("$('panicbox').open=true")
     A.fill("#panicpw", PW); A.fill("#panic1", "9999"); A.evaluate("$('panicform').requestSubmit()"); A.wait_for_timeout(4000)

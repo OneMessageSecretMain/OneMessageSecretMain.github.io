@@ -41,9 +41,9 @@ select pg_temp.pruef('S1.1','Nutzer-Tabelle hat keine Telefonnummer, E-Mail, Nam
 select pg_temp.pruef('S1.2','Briefkasten speichert keinen Absender: nur Empfänger-Code, Umschlag, Zeitpunkt',
   (select array_agg(column_name::text order by column_name) from information_schema.columns where table_schema='public' and table_name='inbox')
   = array['box','created_at','env','id']);
-select pg_temp.pruef('S1.3','Server hat genau diese 18 Tabellen, keine versteckten (Liste in README.md erklärt)',
+select pg_temp.pruef('S1.3','Server hat genau diese 19 Tabellen, keine versteckten (Liste in README.md erklärt)',
   (select array_agg(tablename::text order by tablename) from pg_tables where schemaname='public')
-  = array['abuse_reports','bug_reports','claim_count','claim_log','deleted_ids','inbox','inbox_total','ip_salt','olm_ids','olm_otks','pin_vault','pq_keys','push_config','push_subs','rate_log','sessions','users','verify_links'],
+  = array['abuse_reports','bug_reports','claim_count','claim_log','deleted_ids','inbox','inbox_total','ip_salt','olm_ids','olm_otks','pin_vault','pq_keys','push_config','push_subs','put_count','rate_log','sessions','users','verify_links'],
   (select string_agg(tablename, ', ' order by tablename) from pg_tables where schemaname='public'));
 select pg_temp.pruef('S1.4','Keine Spalte für IP-Adressen außer dem Prüfwert im Zähler gegen Missbrauch (rate_log.ip_hash)',
   (select array_agg(table_name||'.'||column_name) from information_schema.columns where table_schema='public' and column_name ~* '(^ip$|_ip$|^ip_|addr)') = array['rate_log.ip_hash']);
@@ -361,6 +361,36 @@ select pg_temp.kopf('{"x-om-gw":"zu-kurz","x-om-tag":"11111111111111111111111111
 select pg_temp.pruef('S11.8','Ein zu kurzes Geheimnis (unter 32 Zeichen) wird nie anerkannt', not public.gw_ok());
 select pg_temp.pruef('S11.9','Von außen (anon) nicht aufrufbar: Eingangs-Prüfung und Prüfwert-Berechnung',
   not has_function_privilege('anon','public.gw_ok()','EXECUTE') and not has_function_privilege('anon','public.ip_tag()','EXECUTE'));
+select pg_temp.kopf('{}');
+-- ---------- S12 Server Version 1.2 ----------
+update vault.decrypted_secrets set decrypted_secret = :GW where name = 'om_gateway';
+select pg_temp.kopf('{"x-om-gw":"gw-geheimnis-0123456789abcdef0123456789abcdef"}');
+insert into public.users(id, public_key, token_hash) select lpad(x, 64, '0'), 'K', encode(sha256(convert_to('T','UTF8')),'hex') from unnest(array['c1','c2','c3']) x;
+create function pg_temp.wirft(b text, n int) returns text language plpgsql as $$ begin perform public.inbox_put(lpad(b,64,'0'), rpad('A', n, 'A')); return 'ok'; exception when others then return sqlerrm; end $$;
+insert into public.put_count values (lpad('c1',64,'0'), date_trunc('hour', now()), 0, 1499), (lpad('c1',64,'0'), date_trunc('hour', now()) - interval '1 hour', 5, 5);
+select pg_temp.pruef('S12.1','Grenze pro Briefkasten: der 1500. große Umschlag in einer Stunde geht noch, der nächste wird abgelehnt',
+  pg_temp.wirft('c1',174888) = 'ok' and pg_temp.wirft('c1',174888) like 'Zu viele%');
+select pg_temp.pruef('S12.2','Ein gefluteter Briefkasten blockiert die anderen nicht (kein gemeinsamer Topf mehr), auch Text an ihn selbst geht weiter',
+  pg_temp.wirft('c2',174888) = 'ok' and pg_temp.wirft('c1',2856) = 'ok');
+select pg_temp.pruef('S12.3','Die Zahlen der letzten Stunde werden gelöscht, und es wird kein Eintrag pro Umschlag mehr gespeichert',
+  not exists (select 1 from public.put_count where stunde < date_trunc('hour', now())) and not exists (select 1 from public.rate_log where kind in ('put','gross') and ip_hash = encode(sha256(convert_to('onemessage-vermittler','UTF8')),'hex')));
+insert into public.push_subs(endpoint, user_id) values ('https://fcm.googleapis.com/x', lpad('c2',64,'0'));
+create function pg_temp.klingel(n int, abstand interval) returns int language plpgsql as $$ declare k int := 0; begin
+  for i in 1..n loop k := k + (select count(*) from public.push_ring(lpad('c2',64,'0'))); update public.push_subs set last_push = last_push - abstand; end loop; return k; end $$;
+select pg_temp.pruef('S12.4','Klingel-Bremse: Wird die Post nicht abgeholt, klingelt es 30-mal ganz normal, danach höchstens jede Minute',
+  pg_temp.klingel(30, interval '11 seconds') = 30 and pg_temp.klingel(5, interval '11 seconds') = 0 and pg_temp.klingel(1, interval '61 seconds') = 1 and pg_temp.klingel(1, interval '1 second') = 1 and pg_temp.klingel(1, interval '1 second') = 0);
+select count(*) from public.inbox_take(lpad('c2',64,'0'), 'T');
+update public.push_subs set last_push = now() - interval '11 seconds' where user_id = lpad('c2',64,'0');
+select pg_temp.pruef('S12.5','Wer seine App öffnet und die Post abholt, wird danach wieder normal benachrichtigt',
+  (select rings from public.push_subs where user_id = lpad('c2',64,'0')) = 0 and pg_temp.klingel(1, interval '11 seconds') = 1);
+insert into public.abuse_reports(reporter, target_code, reason) values (lpad('c1',64,'0'), lpad('c2',64,'0'), 'Spam'), (lpad('c3',64,'0'), lpad('c2',64,'0'), 'Spam');
+insert into public.bug_reports(user_id, report) values (lpad('c3',64,'0'), 'x');
+select public.delete_account(lpad('c1',64,'0'), 'T'), public.purge_one(lpad('c3',64,'0'));
+select pg_temp.pruef('S12.6','Nach dem Löschen einer ID (selbst oder automatisch) steht sie nicht mehr als Melder in Meldungen, die Meldung selbst bleibt zur Bearbeitung',
+  (select count(*) from public.abuse_reports where target_code = lpad('c2',64,'0')) = 2 and not exists (select 1 from public.abuse_reports where reporter in (lpad('c1',64,'0'), lpad('c3',64,'0')))
+  and not exists (select 1 from public.bug_reports where user_id = lpad('c3',64,'0')) and not exists (select 1 from public.put_count where box = lpad('c1',64,'0')));
+select pg_temp.pruef('S12.7','Die neue Zähl-Tabelle ist von außen nicht lesbar und nicht beschreibbar',
+  not has_table_privilege('anon','public.put_count','SELECT') and not has_table_privilege('anon','public.put_count','INSERT') and (select relrowsecurity from pg_class where oid = 'public.put_count'::regclass));
 select pg_temp.kopf('{}');
 ------------------------------------------------------------------
 \o

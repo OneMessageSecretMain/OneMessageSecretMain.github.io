@@ -1,6 +1,6 @@
 BESTANDEN  S1.1  Nutzer-Tabelle hat keine Telefonnummer, E-Mail, Name oder sichtbare ID
 BESTANDEN  S1.2  Briefkasten speichert keinen Absender: nur Empfänger-Code, Umschlag, Zeitpunkt
-BESTANDEN  S1.3  Server hat genau diese 18 Tabellen, keine versteckten (Liste in README.md erklärt)
+BESTANDEN  S1.3  Server hat genau diese 19 Tabellen, keine versteckten (Liste in README.md erklärt)
 BESTANDEN  S1.4  Keine Spalte für IP-Adressen außer dem Prüfwert im Zähler gegen Missbrauch (rate_log.ip_hash)
 BESTANDEN  S1.5  IP-Einträge älter als 1 Stunde werden gelöscht
 BESTANDEN  S1.6  Die echte IP-Adresse wird nicht gespeichert, nur ein 64-stelliger Prüfwert
@@ -68,5 +68,12 @@ BESTANDEN  S11.6  Ein anderer Prüfwert (andere Adresse bei Server A) hat seinen
 BESTANDEN  S11.7  Eingang ohne gültigen Prüfwert: gemeinsamer Topf mit 20-facher Grenze (100 neue IDs), die 101. wird abgelehnt
 BESTANDEN  S11.8  Ein zu kurzes Geheimnis (unter 32 Zeichen) wird nie anerkannt
 BESTANDEN  S11.9  Von außen (anon) nicht aufrufbar: Eingangs-Prüfung und Prüfwert-Berechnung
+BESTANDEN  S12.1  Grenze pro Briefkasten: der 1500. große Umschlag in einer Stunde geht noch, der nächste wird abgelehnt
+BESTANDEN  S12.2  Ein gefluteter Briefkasten blockiert die anderen nicht (kein gemeinsamer Topf mehr), auch Text an ihn selbst geht weiter
+BESTANDEN  S12.3  Die Zahlen der letzten Stunde werden gelöscht, und es wird kein Eintrag pro Umschlag mehr gespeichert
+BESTANDEN  S12.4  Klingel-Bremse: Wird die Post nicht abgeholt, klingelt es 30-mal ganz normal, danach höchstens jede Minute
+BESTANDEN  S12.5  Wer seine App öffnet und die Post abholt, wird danach wieder normal benachrichtigt
+BESTANDEN  S12.6  Nach dem Löschen einer ID (selbst oder automatisch) steht sie nicht mehr als Melder in Meldungen, die Meldung selbst bleibt zur Bearbeitung
+BESTANDEN  S12.7  Die neue Zähl-Tabelle ist von außen nicht lesbar und nicht beschreibbar
 
-Ergebnis: 70 von 70 bestanden
+Ergebnis: 77 von 77 bestanden

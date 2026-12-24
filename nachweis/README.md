@@ -1,4 +1,4 @@
-# Nachweise für One Message Secret (Version 1.4)
+# Nachweise für One Message Secret (Version 1.4.1)
 
 Dieser Ordner belegt, was One Message Secret über seine Sicherheit sagt. Jede Aussage hat einen Test,
 den du selbst laufen lassen kannst. Die Tests stammen vom Entwickler; eine unabhängige Prüfung
@@ -20,6 +20,18 @@ und PIN gibt er Server B einen stündlich wechselnden Prüfwert mit, aus dem sic
 Umschläge abgeben und Lesen bekommen keinen Prüfwert, damit Server B Absender nicht gruppieren kann.
 Damit die App beim Abrufen nicht ständig fragen muss (Gratis-Grenzen), wartet Server B bis zu 8 Sekunden auf neue Post (länger bricht Supabase die Anfrage ab).
 Die App prüft bei jedem Start selbst, ob Server B ihre IP sieht, und warnt sonst dauerhaft.
+
+## Neu in Version 1.4.1: Sicherheits-Reparatur
+
+Ein bestätigter Kontakt mit veränderter App konnte mit einer kaputten Gruppen-Einladung die Chatliste abstürzen lassen. Danach
+ließ sich die App nicht mehr öffnen. Mitlesen war damit nicht möglich. Behoben in `build_app141.py`, geprüft in N33. Wer schon
+ausgesperrt war, kommt mit dieser Version wieder hinein. Sonst ist nichts geändert.
+
+## Neu in Server Version 1.2
+
+`vermittler.js` zählt bei IPv6 pro Anschluss (/64) statt pro Adresse und weist zu große Anfragen ab (V7). Server B begrenzt
+Umschläge pro Empfänger-Briefkasten statt in einem gemeinsamen Topf, klingelt bei nicht abgeholter Post seltener und entfernt beim
+Löschen einer ID auch den Melder aus Meldungen (S12). Die App bleibt unverändert.
 
 ## Neu in Version 1.4 (enthält 1.3): Feinschliff überall
 
@@ -56,24 +68,25 @@ erklärt die App, warum sie nicht startet, statt mit einer Fehlermeldung abzubre
 | Datei | Was sie belegt |
 |---|---|
 | `nachbauen.sh` | Baut die App aus dem Quellcode nach und vergleicht mit der veröffentlichten `index.html` („GLEICH“) |
-| `basis-1.25.html`, `build_app.py`, `build_app11.py`, `build_app111.py`, `build_app12.py`, `app12.css`, `app12.js`, `schriften.json`, `build_app13.py`, `app13.css`, `app13.js`, `schriften13.json`, `build_app14.py`, `app14.css`, `app14.js`, `englisch14.json`, `hpke.js`, `gateway_oeffentlich.json` | Quellcode und Bau-Skripte dafür (nur Python, keine Pakete) |
+| `basis-1.25.html`, `build_app.py`, `build_app11.py`, `build_app111.py`, `build_app12.py`, `app12.css`, `app12.js`, `schriften.json`, `build_app13.py`, `app13.css`, `app13.js`, `schriften13.json`, `build_app14.py`, `app14.css`, `app14.js`, `englisch14.json`, `build_app141.py`, `hpke.js`, `gateway_oeffentlich.json` | Quellcode und Bau-Skripte dafür (nur Python, keine Pakete) |
 | `pruefsummen.md` | Prüfsumme (SHA-256) jeder veröffentlichten Version zum Vergleichen |
 | `signatur_pruefen.py` | Ob `index.html` wirklich vom Entwickler unterschrieben ist |
 | `schema.sql` | Der komplette Server: alle Tabellen, Funktionen und Rechte, ohne Daten |
-| `pruefungen.sql`, `pruefen.sh` | 70 Prüfungen am Server-Code (S1 bis S11) |
+| `pruefungen.sql`, `pruefen.sh` | 77 Prüfungen am Server-Code (S1 bis S12) |
 | `server_1_1.sql` | Update eines laufenden Servers von Version 1 auf 1.1 (ergibt genau `schema.sql`, nachgewiesen mit `kontrolle_echter_server.sql`) |
+| `server_1_2.sql` | Update eines laufenden Servers von Version 1.1 auf 1.2 (ergibt genau `schema.sql`) |
 | `vermittler.js` | Server A (Cloudflare Worker), ohne Geheimnisse |
 | `gateway.ts` | Server B, Eingang (Supabase Edge Function), ohne Geheimnisse |
-| `vermittler_nachweis.py` | 23 Prüfungen und Angriffe an Server A und B (V1 bis V6) |
+| `vermittler_nachweis.py` | 25 Prüfungen und Angriffe an Server A und B (V1 bis V7) |
 | `testserver.py`, `vermittler_lokal.mjs`, `umschlag.py` | Lokaler Nachbau von Server A und B für die Prüfungen; `umschlag.py` ist eine unabhängige Gegenseite mit pyhpke |
 | `kontrolle_echter_server.sql` | Abgleich: läuft auf dem echten Server genau dieser Code? |
 | `notify.ts` | Die Funktion für Benachrichtigungen (ohne Inhalt, ohne Absender) |
-| `app_nachweis.py` | Prüfungen an der echten App über den echten Server A und B gegen den echten Server-Code (N1 bis N32) |
+| `app_nachweis.py` | Prüfungen an der echten App über den echten Server A und B gegen den echten Server-Code (N1 bis N33) |
 | `gleichzeitig_nachweis.py` | 8 Prüfungen: Die Grenzen am Server halten auch bei vielen gleichzeitigen Anfragen, auch die Gesamtgrenze über alle Briefkästen (G1 bis G8) |
 | `update_nachweis.py` | 13 Prüfungen am Update-Schutz (U1 bis U13) und seine bekannte Lücke (Austausch von `sw.js`) |
 | `bericht_*.md`, `bericht_server.txt`, `bericht_gleichzeitig.txt` | Ergebnisse des letzten Laufs |
 
-## Was der Server speichert (alle 18 Tabellen)
+## Was der Server speichert (alle 19 Tabellen)
 
 | Tabelle | Inhalt |
 |---|---|
@@ -83,7 +96,8 @@ erklärt die App, warum sie nicht startet, statt mit einer Fehlermeldung abzubre
 | `inbox_total` | Eine Zahl: wie viele Bytes alle Umschläge zusammen belegen (für die Gesamtgrenze) |
 | `olm_ids`, `olm_otks`, `pq_keys` | Öffentliche Schlüssel zum Verschlüsseln an diesen Nutzer |
 | `pin_vault` | Nur bei PIN-Entsperren: Prüfsummen von PIN und Gerät, verschlüsseltes Geheimnis |
-| `push_subs` | Benachrichtigungs-Adresse des Geräts, Code, Zeit der letzten Benachrichtigung |
+| `push_subs` | Benachrichtigungs-Adresse des Geräts, Code, Zeit der letzten Benachrichtigung, wie oft seit dem letzten Abholen geklingelt wurde |
+| `put_count` | Empfänger-Code, volle Stunde und zwei Zahlen: wie viele kleine und große Umschläge ankamen (Schutz gegen Missbrauch). Nichts zum Absender. Zahlen früherer Stunden werden beim nächsten Umschlag gelöscht |
 | `push_config` | Schlüssel des Servers für Benachrichtigungen, nur für den Server lesbar |
 | `verify_links` | Verschlüsselte Prüf-Links mit Ablaufzeit, nach einmal Abholen gelöscht |
 | `rate_log` | Prüfwert der IP-Adresse (nicht die IP selbst), Art und Zeit einer Anfrage, nach 1 Stunde gelöscht (Schutz gegen Missbrauch) |
