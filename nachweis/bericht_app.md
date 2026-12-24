@@ -1,9 +1,9 @@
 # onemessagesecret: Nachweis App
 
-Geprüfte Datei: index.html, SHA-256 17175cdd22687af88a9fef372827cc3507fa4633bb32ead1c45eb1a7f964ecc3
+Geprüfte Datei: index.html, SHA-256 bee85577ed5d7f08a38f900d52147cf5167a7a07ef99a34d29e78ffa0ef9094a
 
-Zeit: 2026-12-23 19:45  
-Ergebnis: 96 von 96 bestanden
+Zeit: 2026-12-24 10:20  
+Ergebnis: 107 von 107 bestanden
 
 | Nr | Aussage | Ergebnis |
 |---|---|---|
@@ -100,10 +100,21 @@ Ergebnis: 96 von 96 bestanden
 | N29.4 | Foto-Raster: Drei Fotos liegen als Raster, bleiben aber einzelne Nachrichten; ein Foto mit Reaktion steht für sich | bestanden |
 | N29.5 | Die Schriften stecken in der Datei: trotz strenger CSP geladen, ohne Verbindung zu einem Schrift-Server | bestanden |
 | N29.6 | Untere Leiste: führt zu Einstellungen, Chats, Kontakten und Profil und ist auf Unterseiten weg | bestanden |
+| N30.1 | PIN einrichten geht (war in 1.2 kaputt) und öffnet die App danach | bestanden |
+| N30.2 | Suche in den Einstellungen findet Zeilen auf Unterseiten, ohne etwas zu senden | bestanden |
+| N32.1 | ID anlegen in zwei Schritten: Name, dann Passwort. Zurück behält den Namen, am Ende steht die eigene ID mit QR-Code da | bestanden |
+| N32.2 | Neuer Kontakt: Beide Wege zum Prüfen stehen da, und bis dahin geht nur eine Nachricht. „Verbunden“ gibt es erst nach dem gegenseitigen Prüfen | bestanden |
+| N32.3 | Beim Aufnehmen sind nur Löschen, Zeit, Tonwelle und Senden zu sehen, danach wieder die normale Schreibleiste | bestanden |
+| N32.4 | Langer Name, kleines Handy, große Schrift: Lupe und grüner Haken bleiben sichtbar | bestanden |
+| N32.5 | Neue Gruppe in zwei Schritten: Nur geprüfte oder bestätigte Kontakte kommen hinein | bestanden |
+| N32.6 | Gruppenseite: Admin machen kommt beim anderen an, Entfernen fragt vorher nach | bestanden |
+| N32.7 | Weiterleiten zeigt den Namen der Gruppe statt der Kennung, und der Wechsel zwischen zwei Chats zeigt sofort die Nachrichten | bestanden |
+| N32.8 | Sicherheitsstatus sagt ehrlich, dass eine unabhängige Prüfung fehlt, und nennt ungeprüfte Kontakte | bestanden |
+| N32.9 | Escape und Zurück schließen immer nur das oberste Fenster | bestanden |
 | N10.1 | Mit falschem Passwort bleibt die App gesperrt | bestanden |
 | N10.2 | Der Notfall-Code löscht alles auf dem Handy (Speicher und Nachrichten-Datenbank) | bestanden |
 | N0.1 | Keine Programmfehler im Browser während des Tests | bestanden |
 
 Hinweise (keine Prüfung):
 
-- Gratis-Grenzen: Eine offene, ruhige App macht 7 Anfragen in 60 s, also etwa 420 pro Stunde (davon 7 Abrufe). Cloudflare: 100.000 pro Tag; Supabase: 500.000 Aufrufe pro Monat = etwa 16.600 pro Tag -> etwa 39 Stunden offene App pro Tag für alle zusammen.
+- Gratis-Grenzen: Eine offene, ruhige App macht 8 Anfragen in 60 s, also etwa 480 pro Stunde (davon 8 Abrufe). Cloudflare: 100.000 pro Tag; Supabase: 500.000 Aufrufe pro Monat = etwa 16.600 pro Tag -> etwa 34 Stunden offene App pro Tag für alle zusammen.

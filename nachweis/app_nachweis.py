@@ -102,7 +102,7 @@ def warte(p, js, sek=40):
     return False
 
 def anlegen(p):
-    p.goto(URL); p.click("#start"); p.fill("#pin1", PW); p.fill("#pin2", PW); p.click("#create .main")
+    p.goto(URL); p.click("#start"); p.is_visible("#sugo") and p.click("#sugo"); p.fill("#pin1", PW); p.fill("#pin2", PW); p.click("#create .main")
     p.wait_for_selector("#home:not([hidden])", timeout=90000)
     p.evaluate("$('welcome')&&($('welcome').hidden=true)")
     return p.evaluate("me.id")
@@ -385,12 +385,12 @@ with sync_playwright() as pw:
           and not A.evaluate("$('msgs').innerText.includes('Nicht gesendet')"))
 
     n0 = len(NETZ); sag(A, "Schau mal https://boese.example/@signal.org.html) und javascript:alert(1)"); warte(B, "!!document.querySelector('#msgs .lnk')")
-    B.evaluate("window.offen=[];window.open=(...x)=>{offen.push(x)};0"); links = B.evaluate("[...document.querySelectorAll('#msgs .lnk')].map(x=>x.textContent)")
+    B.evaluate("window.offen=[];window.open=(...x)=>{offen.push(x)};0"); links = B.evaluate("[...document.querySelectorAll('#msgs .lnk')].map(x=>[x.getAttribute('aria-label'),x.textContent,x.querySelector('b').textContent])")
     B.evaluate("document.querySelector('#msgs .lnk').click()"); B.wait_for_timeout(400); text = B.inner_text("#cftitle"); B.click("#cfno"); B.wait_for_timeout(300)
     vorher = B.evaluate("offen.length"); B.evaluate("document.querySelector('#msgs .lnk').click()"); B.wait_for_timeout(400); B.click("#cfok"); B.wait_for_timeout(300)
     off = B.evaluate("offen")
     pruef("N12.5", "Links öffnen erst nach Rückfrage mit der echten Adresse, ohne Vorschau und ohne Herkunft zu verraten",
-          links == ["https://boese.example/@signal.org.html"] and text == "boese.example öffnen?" and vorher == 0 and len(off) == 1 and "noreferrer" in off[0][2]
+          links == [["https://boese.example/@signal.org.html", "boese.example/@signal.org.html", "boese.example"]] and text == "boese.example öffnen?" and vorher == 0 and len(off) == 1 and "noreferrer" in off[0][2]
           and not any("boese.example" in x[1] for x in NETZ[n0:]))
 
     ANDERER = idg; A.evaluate("addContact(%r)" % idg)
@@ -564,9 +564,9 @@ with sync_playwright() as pw:
     pruef("N9.2", "Die Sicherheitsregel der Seite (CSP) blockiert Verbindungen zu fremden Adressen", blockiert)
 
     # ---------- N19 Name beim Anlegen, Anfrage, Bestätigungen ----------
-    _, P = browser(b, "P"); P.goto(URL); P.click("#start"); P.fill("#newname", "Kundendienst"); P.fill("#pin1", PW); P.fill("#pin2", PW); P.click("#create .main"); P.wait_for_timeout(1500)
+    _, P = browser(b, "P"); P.goto(URL); P.click("#start"); P.fill("#newname", "Kundendienst"); P.click("#sugo"); P.wait_for_timeout(700)
     nein = not P.is_visible("#home") and "reserviert" in P.inner_text("#error")
-    P.fill("#newname", "Pia"); P.click("#create .main"); P.wait_for_selector("#home:not([hidden])", timeout=90000); idp = P.evaluate("me.id")
+    P.fill("#newname", "Pia"); P.click("#sugo"); P.fill("#pin1", PW); P.fill("#pin2", PW); P.click("#create .main"); P.wait_for_selector("#home:not([hidden])", timeout=90000); idp = P.evaluate("me.id")
     hallo = P.inner_text("#wtitle"); P.click("#wgo")
     P.evaluate("addContact(%r)" % ida); P.evaluate("chat(%r)" % ida); P.wait_for_timeout(800); sag(P, "Hi, hier ist Pia")
     warte(A, "!!(me.pending||{})[%r]" % idp); A.evaluate("home()"); A.evaluate("chat(%r)" % idp); A.wait_for_timeout(900)
@@ -588,7 +588,7 @@ with sync_playwright() as pw:
     # ---------- N20 Sicherung der ID ----------
     P.evaluate("chat(%r)" % ida); A.evaluate("chat(%r)" % idp); P.wait_for_timeout(800); gegenseitig_pruefen(A, P, ida, idp)
     warte(A, "trustLoose(%r)" % idp); warte(P, "trustLoose(%r)" % ida); P.evaluate("chat(%r)" % ida); P.wait_for_timeout(800); sag(P, "GEHEIM-vor-der-Sicherung"); warte(A, "chatMsgs(%r).then(l=>l.some(r=>r.text.includes('GEHEIM-vor')))" % idp)
-    P.evaluate("home()"); P.evaluate("tab('settings')"); P.evaluate("page('konto')"); P.evaluate("$('savebox').open=true"); P.wait_for_timeout(300)
+    P.evaluate("home()"); P.evaluate("tab('settings')"); P.evaluate("page('sichern')"); P.wait_for_timeout(300)
     P.fill("#savepw", PW); P.click("#saveform .main"); P.wait_for_timeout(3000); ohne = not P.is_visible("#savecode")
     P.fill("#savepw", "neues-Passwort-7"); P.click("#saveform .main"); warte(P, "!$('saveready').hidden"); code = P.inner_text("#savecode")
     datei = base64.b64decode(P.evaluate("saveBlob.arrayBuffer().then(b=>{const u=new Uint8Array(b);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)})"))
@@ -601,7 +601,7 @@ with sync_playwright() as pw:
     P.evaluate("(async()=>{me.pq.at=0;await pqReady();await shareProfile(await pair(%r))})()" % ida); P.wait_for_timeout(1500)
     pfad = os.path.join(WEB, "..", f"om_sicherung_{os.getpid()}.onemessage"); open(pfad, "wb").write(datei)
     def holen(s, c):
-        s.goto(URL); s.wait_for_timeout(600); s.evaluate("$('movein').onclick()"); s.set_input_files("#mvfile", pfad); s.fill("#mvcode", c); s.click("#mvgo"); s.wait_for_timeout(3500)
+        s.goto(URL); s.wait_for_timeout(600); s.evaluate("$('movein').onclick()"); s.click("#mvweg"); s.set_input_files("#mvfile", pfad); s.fill("#mvcode", c); s.click("#mvgo"); s.wait_for_timeout(3500)
     _, Q = browser(b, "Q"); holen(Q, "AAAA-AAAA-AAAA-AAAA"); falsch = "passt nicht" in Q.inner_text("#error") and Q.evaluate("!localStorage.getItem(STORE)")
     Q.fill("#mvcode", code); Q.click("#mvgo"); Q.wait_for_timeout(3500); Q.fill("#pin", "neues-Passwort-7"); Q.click("#unlock .main"); Q.wait_for_selector("#home:not([hidden])", timeout=60000)
     da = warte(Q, "!me.rs&&!me.heal", 90)
@@ -623,7 +623,7 @@ with sync_playwright() as pw:
     # ---------- N21 Sprache ----------
     _, E = browser(b, "E"); E.goto(URL); E.wait_for_timeout(500); de = E.evaluate("document.documentElement.lang") == "de" and "Los geht" in E.inner_text("#start")
     E.click("#langbtn"); E.wait_for_timeout(1500); en = E.inner_text("#start"); E.evaluate("1;0")
-    E.click("#start"); E.fill("#newname", "Kopieren"); E.fill("#pin1", PW); E.fill("#pin2", PW); E.click("#create .main"); E.wait_for_selector("#home:not([hidden])", timeout=90000); E.click("#wgo"); ide = E.evaluate("me.id")
+    E.click("#start"); E.fill("#newname", "Kopieren"); E.is_visible("#sugo") and E.click("#sugo"); E.fill("#pin1", PW); E.fill("#pin2", PW); E.click("#create .main"); E.wait_for_selector("#home:not([hidden])", timeout=90000); E.click("#wgo"); ide = E.evaluate("me.id")
     E.evaluate("addContact(%r)" % ida); E.evaluate("chat(%r)" % ida); E.wait_for_timeout(800); sag(E, "Noch keine Chats"); E.wait_for_timeout(600)
     eigen = any("Noch keine Chats" in x for x in blasen(E)) and E.evaluate("me.profile.n") == "Kopieren"
     rest = E.evaluate("""()=>{const r=[];const w=document.createTreeWalker(document.body,4,n=>/^(SCRIPT|STYLE)$/.test(n.parentNode.nodeName)||n.parentNode.closest('#msgs')?2:1);for(let n;n=w.nextNode();){const t=n.data.trim();if(/[äöüß]|\b(und|der|die|das|nicht|ist|dein|mit)\b/.test(t))r.push(t.slice(0,60))}return r}""")
@@ -747,6 +747,63 @@ with sync_playwright() as pw:
     pruef("N29.5", "Die Schriften stecken in der Datei: trotz strenger CSP geladen, ohne Verbindung zu einem Schrift-Server", "Text12" in schr and "Titel12" in schr and not re.search(r"url\((?!data:|\"data:|#)", open(os.path.join(APP, "index.html"), encoding="utf-8").read().split("<body")[0]), schr)
     A.evaluate("home()"); A.click("#navset"); a1 = A.is_visible("#guard"); A.evaluate("page('konto')"); A.wait_for_timeout(400); a2 = not A.is_visible("#navset"); A.click("[data-page=konto] .up"); A.wait_for_timeout(400); a3 = A.is_visible("#mehero") and A.is_visible("#navset"); A.click("[data-go=chats]"); A.wait_for_timeout(400)
     pruef("N29.6", "Untere Leiste: führt zu Einstellungen, Chats, Kontakten und Profil und ist auf Unterseiten weg", a1 and a2 and a3 and A.is_visible("#chatplus"), f"{a1} {a2} {a3}")
+
+    # ---------- N30 Version 1.3: PIN, Suche, Nachrichten-Menü ----------
+    _, V = browser(b, "V"); V.goto(URL); V.click("#start"); V.fill("#newname", "Vera")
+    ohne_pw = not V.is_visible("#pin1") and not V.is_visible("#create .main"); V.click("#sugo"); mit_pw = V.is_visible("#pin1") and not V.is_visible("#newname")
+    V.click("#suback"); zurueck = V.is_visible("#newname") and V.input_value("#newname") == "Vera"; V.click("#sugo"); V.fill("#pin1", PW); V.fill("#pin2", PW); V.click("#create .main")
+    V.wait_for_selector("#home:not([hidden])", timeout=90000); idv = V.evaluate("me.id"); warte(V, "$('myid')&&me.id&&$('welcome').innerText.replace(/\\s/g,'').includes(me.id)")
+    begruesst = V.inner_text("#wtitle") == "Hallo Vera" and idv in re.sub(r"\s", "", V.inner_text("#welcome")) and V.is_visible("#wqr14"); V.click("#wgo")
+    _, W = browser(b, "W"); idw = anlegen(W)
+    V.evaluate("tab('settings');page('security')"); V.evaluate("(()=>{const x=document.querySelector('[data-sel=quickMode]')||[...document.querySelectorAll('[data-page=security] select')].find(s=>[...s.options].some(o=>o.value==='pin'));x.value='pin';x.dispatchEvent(new Event('change',{bubbles:true}))})()"); V.wait_for_timeout(500)
+    V.fill("#qpw", PW); V.fill("#q1", "482913"); V.fill("#qw2", "482913"); V.click("#qform .main"); V.wait_for_timeout(5000)
+    V.evaluate("lock()"); V.wait_for_timeout(1500); pin_da = not V.is_visible("#home")
+    for z in "482913":
+        V.evaluate("z=>{const k=[...document.querySelectorAll('#lock button')].find(x=>x.innerText.trim()===z&&x.offsetParent);if(k)k.click()}", z); V.wait_for_timeout(120)
+    V.evaluate("(()=>{const k=[...document.querySelectorAll('#pinkeys button')].pop();if(k&&k.offsetParent)k.click()})()")
+    pin_auf = warte(V, "!$('home').hidden&&!!me", 40)
+    pruef("N30.1", "PIN einrichten geht (war in 1.2 kaputt) und öffnet die App danach", pin_da and pin_auf, f"{pin_da} {pin_auf} {V.inner_text('#error')[:120]}")
+    if not pin_auf: V.reload(); V.wait_for_timeout(1500)
+    V.evaluate("tab('settings');page('main')"); V.wait_for_timeout(500); V.fill("#qs", "lesebest"); V.wait_for_timeout(500); treffer = "Lesebestätigungen" in V.inner_text("#sethits"); V.fill("#qs", "xyzxyz"); V.wait_for_timeout(300); nichts = V.is_visible("#setnix"); V.fill("#qs", "")
+    pruef("N30.2", "Suche in den Einstellungen findet Zeilen auf Unterseiten, ohne etwas zu senden", treffer and nichts, f"{treffer} {nichts}")
+
+    # ---------- N32 Version 1.4: Aussehen überall ----------
+    pruef("N32.1", "ID anlegen in zwei Schritten: Name, dann Passwort. Zurück behält den Namen, am Ende steht die eigene ID mit QR-Code da", ohne_pw and mit_pw and zurueck and begruesst, f"{ohne_pw} {mit_pw} {zurueck} {begruesst}")
+    W.evaluate("addContact(%r)" % idv); W.evaluate("chat(%r)" % idv); warte(W, "open&&open.keys&&!!open.keys[%r]" % idv); W.wait_for_timeout(900)
+    erst = W.is_visible("#erst14") and W.is_visible("#erstja") and W.is_visible("#erstnein") and "genau eine Nachricht" in W.inner_text("#erst14") and "verbunden" not in W.inner_text("#chat")
+    sag(W, "Hallo Vera"); warte(V, "!!(me.pending||{})[%r]" % idw); V.evaluate("chat(%r)" % idw); V.wait_for_timeout(800); V.click("#reqok"); V.wait_for_timeout(800)
+    W.evaluate("chat(%r)" % idv); W.wait_for_timeout(600); vorher = W.evaluate("both(open,%r)" % idv); W.evaluate("chatMsgs(%r).then(async l=>{for(const r of l)open.bubbles.get(r.key)&&open.bubbles.get(r.key).remove()})" % idv)
+    gegenseitig_pruefen(W, V, idw, idv); fertig = warte(W, "both(open,%r)" % idv, 60)
+    pruef("N32.2", "Neuer Kontakt: Beide Wege zum Prüfen stehen da, und bis dahin geht nur eine Nachricht. „Verbunden“ gibt es erst nach dem gegenseitigen Prüfen", erst and not vorher and fertig, f"{erst} {vorher} {fertig}")
+    # Aufnahme: nur ihre eigenen Knöpfe (in 1.2 standen Plus, Mikrofon und zwei Senden-Knöpfe gleichzeitig da)
+    W.evaluate("recUi(true)"); W.wait_for_timeout(400); aufn = [W.is_visible(x) for x in ("#recx", "#recgo", "#recw", "#rect")]; rest = [W.is_visible(x) for x in ("#attach", "#mic", "#text", "#send>.main")]; W.evaluate("recUi(false)"); W.wait_for_timeout(300); danach = W.is_visible("#attach") and W.is_visible("#mic") and W.is_visible("#text")
+    pruef("N32.3", "Beim Aufnehmen sind nur Löschen, Zeit, Tonwelle und Senden zu sehen, danach wieder die normale Schreibleiste", all(aufn) and not any(rest) and danach, f"{aufn} {rest} {danach}")
+    # Kopfzeile bei langem Namen, kleinem Handy und großer Schrift
+    W.set_viewport_size({"width": 360, "height": 700}); W.evaluate("(()=>{me.nick={...(me.nick||{}),[%r]:'Annika-Marie Schneider-Oberhausen von der Alm'};me.font='130';save();look()})()" % idv); W.evaluate("home()"); W.evaluate("chat(%r)" % idv); W.wait_for_timeout(1000)
+    kopf = W.evaluate("(()=>{const r=$('csearch').getBoundingClientRect(),p=$('peer').getBoundingClientRect(),t=$('safetytitle').getBoundingClientRect();return [r.right<=innerWidth&&r.width>30,t.right<=r.left+1,p.right<=t.right,$('peer').classList.contains('vf'),document.documentElement.scrollWidth<=innerWidth]})()")
+    pruef("N32.4", "Langer Name, kleines Handy, große Schrift: Lupe und grüner Haken bleiben sichtbar", all(kopf), str(kopf))
+    W.set_viewport_size({"width": 390, "height": 844}); W.evaluate("(()=>{delete me.nick[%r];me.font='';save();look()})()" % idv)
+    # Gruppe über die neuen Seiten: ungeprüfte Kontakte gehen nicht
+    W.evaluate("addContact(%r)" % ida); W.wait_for_timeout(600); W.evaluate("home();tab('contacts')"); W.click("#addbtn"); W.wait_for_timeout(500); W.click("#asgroup"); W.wait_for_timeout(700)
+    W.click(f"#s14in .z14[data-id='{ida}']", force=True); W.wait_for_timeout(300); gesperrt = W.evaluate("$('s14go').disabled"); W.click(f"#s14in .z14[data-id='{idv}']"); W.wait_for_timeout(300); W.click("#s14go"); W.wait_for_timeout(500)
+    W.fill("#s14in input:not([type=file])", "Wandern"); W.click("#s14go"); gr = warte(W, "Object.values(me.groups||{}).some(g=>g.name==='Wandern')", 40); gid = W.evaluate("(Object.entries(me.groups||{}).find(([,g])=>g.name==='Wandern')||[])[0]")
+    ms = W.evaluate("me.groups[%r].members" % gid) if gid else []
+    pruef("N32.5", "Neue Gruppe in zwei Schritten: Nur geprüfte oder bestätigte Kontakte kommen hinein", gesperrt and gr and set(ms) == {idw, idv}, f"{gesperrt} {gr} {len(ms)}")
+    da = warte(V, "Object.values(me.groups||{}).some(g=>g.name==='Wandern')", 40)
+    W.evaluate("chat(%r)" % gid); W.wait_for_timeout(1200); W.evaluate("info(true)"); W.wait_for_timeout(800); zeilen = W.evaluate("[...$('gview').children].map(x=>x.innerText)")
+    W.click("#gview .z14:last-child"); W.wait_for_timeout(500); W.click("#fen14 .z14:has-text('Zum Admin machen')"); adm = warte(W, "isAdm(me.groups[%r],%r)" % (gid, idv), 30)
+    ganz = warte(V, "isAdm(me.groups[%r],%r)" % (gid, idv), 40); W.wait_for_timeout(600)
+    W.click("#gview .z14:last-child"); W.wait_for_timeout(500); W.click("#fen14 .z14.rot, #fen14 .rot .z14"); W.wait_for_timeout(500); fragt = W.is_visible("#confirm"); W.click("#cfno"); W.wait_for_timeout(400); bleibt = W.evaluate("me.groups[%r].members.length" % gid) == 2
+    pruef("N32.6", "Gruppenseite: Admin machen kommt beim anderen an, Entfernen fragt vorher nach", da and adm and ganz and fragt and bleibt and len(zeilen) == 3, f"{da} {adm} {ganz} {fragt} {bleibt} {zeilen}")
+    # Weiterleiten zeigt den Gruppennamen, Wechsel von Chat zu Chat zeigt sofort die Nachrichten
+    W.evaluate("chat(%r)" % idv); W.wait_for_timeout(900); sag(W, "Weiter damit"); W.evaluate("msgTap({target:[...document.querySelectorAll('#msgs .msg')].pop()})"); W.wait_for_timeout(500); W.click("#fwdbtn"); W.wait_for_timeout(400); lst = W.inner_text("#cplist"); W.click("#cpno"); W.wait_for_timeout(300)
+    W.evaluate("chat(%r)" % gid); W.wait_for_timeout(700); W.evaluate("chat(%r)" % idv); W.wait_for_timeout(700); voll = W.evaluate("document.querySelectorAll('#msgs .msg').length") > 0
+    pruef("N32.7", "Weiterleiten zeigt den Namen der Gruppe statt der Kennung, und der Wechsel zwischen zwei Chats zeigt sofort die Nachrichten", "Wandern" in lst and str(gid) not in lst and voll, f"{lst[:80]!r} {voll}")
+    W.evaluate("home();tab('settings');page('secstat')"); W.wait_for_timeout(500); fehlt = W.inner_text("#st_fehlt"); tun = W.inner_text("#st_tun"); zu = not W.evaluate("$('ssmore').open")
+    pruef("N32.8", "Sicherheitsstatus sagt ehrlich, dass eine unabhängige Prüfung fehlt, und nennt ungeprüfte Kontakte", "Fachfirma" in fehlt and ida in tun and idv not in tun and zu, f"{fehlt[:80]!r} {tun[:80]!r}")
+    W.evaluate("home();tab('contacts')"); W.click("#addbtn"); W.wait_for_timeout(500); W.click("#asgroup"); W.wait_for_timeout(500); e1 = W.is_visible("#seite14"); W.keyboard.press("Escape"); W.wait_for_timeout(500); e2 = not W.is_visible("#seite14")
+    pruef("N32.9", "Escape und Zurück schließen immer nur das oberste Fenster", e1 and e2 and W.is_visible("#home"), f"{e1} {e2}")
+    V.context.close(); W.context.close()
 
     # ---------- N10 Falsches Passwort und Notfall-Code ----------
     A.evaluate("home()"); A.evaluate("tab('settings')"); A.evaluate("page('security')"); A.wait_for_timeout(300); A.evaluate("$('panicbox').open=true")

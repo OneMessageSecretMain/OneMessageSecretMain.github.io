@@ -4,9 +4,10 @@
 # Ergebnis: "GLEICH" heißt, die index.html im Hauptordner ist Byte für Byte der Nachbau.
 set -euo pipefail
 cd "$(dirname "$0")"
-# ---- Bauwerte von Version 1.2 (alle öffentlich) ----
-VERSION=1.2
-BUILD=6
+# ---- Bauwerte (alle öffentlich) ----
+# Version 1.4 baut auf 1.3 auf. Den letzten Schritt auf 1.4 (Build 8) macht build_app14.py.
+VERSION=1.3
+BUILD=7
 SUPPORT="Q4WUC23W"
 SUPPORT_FP='{"Q4WUC23W":"yre5Yy4JD4OkM_G-"}'
 SUPABASE="https://tcvqeylxzttjqephqgho.supabase.co"
@@ -22,7 +23,11 @@ OMS_SUPPORT="$SUPPORT" OMS_SUPPORT_FP="$SUPPORT_FP" OMS_VERSION="$VERSION" OMS_B
   python3 -I build_app.py basis-1.25.html ../sw.js "$T/a" "$SUPABASE" "$PUBKEY" "$KONTO" >/dev/null
 python3 -I build_app11.py "$T/a/index.html" hpke.js "$T/b.html" "$VERMITTLER" gateway_oeffentlich.json >/dev/null
 python3 -I build_app111.py "$T/b.html" "$T/c.html" >/dev/null
-python3 -I build_app12.py "$T/c.html" "$T/index.html" >/dev/null
+python3 -I build_app12.py "$T/c.html" "$T/d.html" >/dev/null
+python3 -I build_app13.py "$T/d.html" "$T/e.html" >/dev/null
+python3 -I build_app14.py "$T/e.html" "$T/index.html" >/dev/null
+echo "Zwischenstand 1.3:        $(sha256sum "$T/e.html" | cut -c1-64)"
+echo "  erwartet:                864ec42d594ef148605af12e18c3d57e3533f1cd5bdd09e14bdbd795ff2470d5"
 A=$(sha256sum "$T/index.html" | cut -c1-64); B=$(sha256sum ../index.html | cut -c1-64)
 echo "Nachbau index.html:        $A"
 echo "Veröffentlichte index.html: $B"

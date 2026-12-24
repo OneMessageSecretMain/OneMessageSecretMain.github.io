@@ -1,4 +1,4 @@
-# Nachweise für One Message Secret (Version 1.2)
+# Nachweise für One Message Secret (Version 1.4)
 
 Dieser Ordner belegt, was One Message Secret über seine Sicherheit sagt. Jede Aussage hat einen Test,
 den du selbst laufen lassen kannst. Die Tests stammen vom Entwickler; eine unabhängige Prüfung
@@ -20,6 +20,16 @@ und PIN gibt er Server B einen stündlich wechselnden Prüfwert mit, aus dem sic
 Umschläge abgeben und Lesen bekommen keinen Prüfwert, damit Server B Absender nicht gruppieren kann.
 Damit die App beim Abrufen nicht ständig fragen muss (Gratis-Grenzen), wartet Server B bis zu 8 Sekunden auf neue Post (länger bricht Supabase die Anfrage ab).
 Die App prüft bei jedem Start selbst, ob Server B ihre IP sieht, und warnt sonst dauerhaft.
+
+## Neu in Version 1.4 (enthält 1.3): Feinschliff überall
+
+Verschlüsselung, IDs, Prüfungen, Server und `sw.js` sind unverändert. Neu ist das Aussehen fast aller Bildschirme
+(`build_app14.py`, `app14.css`, `app14.js`, englische Texte in `englisch14.json`; N32) und aus 1.3 die Suche in den
+Einstellungen und das Nachrichten-Menü (`build_app13.py`, `app13.css`, `app13.js`, `schriften13.json`; N30).
+
+Behobene Fehler aus 1.2: PIN und Rechner-Tarnung ließen sich nicht einrichten (N30.1). Beim Aufnehmen standen Plus, Mikrofon
+und zwei Senden-Knöpfe gleichzeitig da (N32.3). Lange Namen schoben die Lupe aus dem Bild (N32.4). Beim Weiterleiten stand bei
+Gruppen die interne Kennung statt des Namens, und beim Wechsel von Chat zu Chat blieb der Chat kurz leer (N32.7).
 
 ## Neu in Version 1.2: neues Aussehen
 
@@ -46,7 +56,7 @@ erklärt die App, warum sie nicht startet, statt mit einer Fehlermeldung abzubre
 | Datei | Was sie belegt |
 |---|---|
 | `nachbauen.sh` | Baut die App aus dem Quellcode nach und vergleicht mit der veröffentlichten `index.html` („GLEICH“) |
-| `basis-1.25.html`, `build_app.py`, `build_app11.py`, `build_app111.py`, `build_app12.py`, `app12.css`, `app12.js`, `schriften.json`, `hpke.js`, `gateway_oeffentlich.json` | Quellcode und Bau-Skripte dafür (nur Python, keine Pakete) |
+| `basis-1.25.html`, `build_app.py`, `build_app11.py`, `build_app111.py`, `build_app12.py`, `app12.css`, `app12.js`, `schriften.json`, `build_app13.py`, `app13.css`, `app13.js`, `schriften13.json`, `build_app14.py`, `app14.css`, `app14.js`, `englisch14.json`, `hpke.js`, `gateway_oeffentlich.json` | Quellcode und Bau-Skripte dafür (nur Python, keine Pakete) |
 | `pruefsummen.md` | Prüfsumme (SHA-256) jeder veröffentlichten Version zum Vergleichen |
 | `signatur_pruefen.py` | Ob `index.html` wirklich vom Entwickler unterschrieben ist |
 | `schema.sql` | Der komplette Server: alle Tabellen, Funktionen und Rechte, ohne Daten |
@@ -58,7 +68,7 @@ erklärt die App, warum sie nicht startet, statt mit einer Fehlermeldung abzubre
 | `testserver.py`, `vermittler_lokal.mjs`, `umschlag.py` | Lokaler Nachbau von Server A und B für die Prüfungen; `umschlag.py` ist eine unabhängige Gegenseite mit pyhpke |
 | `kontrolle_echter_server.sql` | Abgleich: läuft auf dem echten Server genau dieser Code? |
 | `notify.ts` | Die Funktion für Benachrichtigungen (ohne Inhalt, ohne Absender) |
-| `app_nachweis.py` | Prüfungen an der echten App über den echten Server A und B gegen den echten Server-Code (N1 bis N29) |
+| `app_nachweis.py` | Prüfungen an der echten App über den echten Server A und B gegen den echten Server-Code (N1 bis N32) |
 | `gleichzeitig_nachweis.py` | 8 Prüfungen: Die Grenzen am Server halten auch bei vielen gleichzeitigen Anfragen, auch die Gesamtgrenze über alle Briefkästen (G1 bis G8) |
 | `update_nachweis.py` | 13 Prüfungen am Update-Schutz (U1 bis U13) und seine bekannte Lücke (Austausch von `sw.js`) |
 | `bericht_*.md`, `bericht_server.txt`, `bericht_gleichzeitig.txt` | Ergebnisse des letzten Laufs |
