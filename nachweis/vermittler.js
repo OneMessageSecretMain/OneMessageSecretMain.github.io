@@ -1,4 +1,5 @@
-// onemessagesecret: Server A = Vermittler (Cloudflare Worker), Version 1.1
+// onemessagesecret: Server A = Vermittler (Cloudflare Worker), Version 1.2
+// Neu in 1.2: Grenzen gelten bei IPv6 pro Anschluss (/64) statt pro Adresse. Zu große Anfragen werden abgewiesen.
 // Nimmt verschlüsselte Anfragen der App an und reicht sie an Server B (Supabase "gateway") weiter.
 // Er kann den Inhalt nicht lesen: Er sieht weder IDs noch Nachrichten noch, an wen etwas geht.
 // Er speichert nichts. Die IP-Adresse wird nur kurz im Arbeitsspeicher für die Grenze pro Adresse
@@ -17,7 +18,8 @@ const GRUPPEN = {
   read: [300, false], put: [120, false], probe: [10, false],
   login: [60, true], register: [10, true], claim: [30, true], pin: [20, true],
 };
-const MAX = 64 * 1024 * 1024;
+// Der größte Umschlag der App hat verpackt 786.487 Bytes, alles andere bleibt unter 262.199.
+const MAX = g => g === "put" ? 800000 : 270000;
 let minute = 0, zaehler = new Map();
 const te = new TextEncoder();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
@@ -58,6 +60,14 @@ async function pruefen(req, env, cors) {
   return new Response(zeilen.join("\n") + "\n", { status: 200, headers: { ...cors, "content-type": "text/plain; charset=utf-8" } });
 }
 
+// IPv6: Ein Anschluss hat Milliarden Adressen. Gezählt wird darum der ganze Anschluss (/64), bei IPv4 die Adresse.
+function anschluss(ip) {
+  if (!ip.includes(":")) return ip;
+  const v4 = ip.match(/(\d+\.\d+\.\d+\.\d+)$/); if (v4 && /^::(ffff:)?/i.test(ip)) return v4[1];
+  const [a, b] = ip.toLowerCase().split("::"), l = a ? a.split(":") : [], r = b ? b.split(":") : [];
+  const g = ip.includes("::") ? [...l, ...Array(Math.max(0, 8 - l.length - r.length)).fill("0"), ...r] : l;
+  return g.slice(0, 4).map(x => parseInt(x || "0", 16).toString(16)).join(":") + "::/64";
+}
 export default {
   async fetch(req, env) {
     const herkunft = req.headers.get("origin") || "";
@@ -77,17 +87,17 @@ export default {
     // Grenze pro Adresse, nur im Arbeitsspeicher und jede Minute neu. Gezählt wird ein Prüfwert, nicht die IP.
     const jetzt = Math.floor(Date.now() / 60000);
     if (jetzt !== minute || zaehler.size > 20000) { minute = jetzt; zaehler = new Map() }
-    const zk = (await hmac(env.OMS_TAG_SECRET, "zaehler|" + jetzt + "|" + gruppe + "|" + ip)).slice(0, 32);
+    const zk = (await hmac(env.OMS_TAG_SECRET, "zaehler|" + jetzt + "|" + gruppe + "|" + anschluss(ip))).slice(0, 32);
     const n = (zaehler.get(zk) || 0) + 1; zaehler.set(zk, n);
     if (n > grenze) return antwort(429, "Zu viele Anfragen");
 
-    if (Number(req.headers.get("content-length") || 0) > MAX) return antwort(413, "Zu groß");
+    if (Number(req.headers.get("content-length") || 0) > MAX(gruppe)) return antwort(413, "Zu groß");
     const body = await req.arrayBuffer();
-    if (body.byteLength < 55 || body.byteLength > MAX) return antwort(400, "Ungültig");
+    if (body.byteLength < 55 || body.byteLength > MAX(gruppe)) return antwort(400, "Ungültig");
 
     // Für Anmeldung, neue IDs, Schlüssel-Abruf und PIN: ein Prüfwert, der stündlich wechselt.
     // Server B kann daraus die IP nicht berechnen. Umschläge abgeben und Lesen bekommen keinen.
-    const tag = mitPruefwert ? (await hmac(env.OMS_TAG_SECRET, "server-b|" + Math.floor(Date.now() / 3600000) + "|" + gruppe + "|" + ip)).slice(0, 48) : "";
+    const tag = mitPruefwert ? (await hmac(env.OMS_TAG_SECRET, "server-b|" + Math.floor(Date.now() / 3600000) + "|" + gruppe + "|" + anschluss(ip))).slice(0, 48) : "";
 
     // Kleine zufällige Verzögerung gegen Zeit-Vergleiche zwischen Server A und B.
     await new Promise(r => setTimeout(r, Math.floor(Math.random() * 150)));

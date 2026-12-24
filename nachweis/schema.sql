@@ -1,4 +1,5 @@
--- onemessagesecret: vollständiger Server, Version 1.1 (22.12.2026)
+-- onemessagesecret: vollständiger Server, Version 1.2 (24.12.2026)
+-- Version 1.2: Grenze pro Briefkasten statt gemeinsamer Topf, Klingel-Bremse, Meldungen ohne Melder nach dem Löschen.
 -- Version 1.1 (Vermittler): Die App spricht nur noch mit Server A (Cloudflare Worker). Server A sieht die
 -- IP-Adresse, aber nur verschlüsselte Bytes. Server B (Edge Function "gateway") öffnet die Anfrage und ruft
 -- die Funktionen hier auf, ohne je eine echte IP-Adresse zu kennen. Neu: gw_ok(); geändert: ip_tag(), rate_check().
@@ -91,6 +92,9 @@ begin
   delete from public.verify_links where owner = p_id;
   delete from public.pin_vault where user_id = p_id;
   delete from public.bug_reports where user_id = p_id;
+  -- Version 1.2: Eigene Meldungen über andere bleiben zur Bearbeitung, aber ohne den Melder.
+  update public.abuse_reports set reporter = null where reporter = p_id;
+  delete from public.put_count where box = p_id;
   delete from public.claim_log where caller = p_id or target = p_id;
   delete from public.users where id = p_id;
   insert into public.deleted_ids (id) values (p_id) on conflict do nothing;
@@ -137,9 +141,20 @@ begin
   n := octet_length(p_env);
   -- Nur die vier festen Größen der App (2, 16, 128 und 512 KB, als Base64 mit Hülle).
   if n is null or n not in (2856, 21972, 174888, 699176) or p_env !~ '^[A-Za-z0-9+/]+={0,2}$' then raise exception 'Ungültiger Umschlag'; end if;
-  perform public.rate_check('put', 300, interval '1 minute');
-  if n > 21972 then perform public.rate_check('gross', 300, interval '1 hour'); end if;
   if not exists (select 1 from public.users where id = p_box) then raise exception 'Unbekannter Empfänger'; end if;
+  if public.gw_ok() then
+    -- Version 1.2: Grenze pro Briefkasten statt ein gemeinsamer Topf für alle. Wer einen Briefkasten flutet,
+    -- trifft nur diesen. Gespeichert wird nur eine Zahl pro Stunde, danach ist sie weg.
+    delete from public.put_count where stunde < date_trunc('hour', now());
+    insert into public.put_count as c (box, stunde, klein, gross)
+      values (p_box, date_trunc('hour', now()), (n <= 21972)::int, (n > 21972)::int)
+      on conflict (box, stunde) do update set klein = c.klein + excluded.klein, gross = c.gross + excluded.gross
+      where c.klein + excluded.klein <= 6000 and c.gross + excluded.gross <= 1500;
+    if not found then raise exception 'Zu viele Anfragen, bitte später nochmal'; end if;
+  else
+    perform public.rate_check('put', 300, interval '1 minute');
+    if n > 21972 then perform public.rate_check('gross', 300, interval '1 hour'); end if;
+  end if;
   -- Pro Briefkasten nacheinander, damit die Grenzen auch bei gleichzeitigem Einwerfen halten.
   perform pg_advisory_xact_lock(hashtextextended('box|' || p_box, 0));
   if (select count(*) from public.inbox where box = p_box) >= 500
@@ -181,6 +196,7 @@ begin
   -- Alte Umschläge (30 Tage) aller Briefkästen: gesperrte überspringen, der nächste Abruf erwischt sie.
   delete from public.inbox d where d.id in (select x.id from public.inbox x
     where x.created_at < now() - interval '30 days' order by x.id for update skip locked);
+  update public.push_subs set rings = 0 where user_id = p_id and rings > 0; -- App ist offen: wieder normal klingeln
   return query select i.id, i.env from public.inbox i where i.box = p_id order by i.id limit 20;
 end $$;
 
@@ -455,6 +471,9 @@ begin
   delete from public.pin_vault where user_id = p_id;
   delete from public.verify_links where owner = p_id;
   delete from public.pq_keys where user_id = p_id;
+  delete from public.bug_reports where user_id = p_id;
+  update public.abuse_reports set reporter = null where reporter = p_id;
+  delete from public.put_count where box = p_id;
   perform 1 from public.inbox where box = p_id order by id for update;
   delete from public.inbox where box = p_id;
   delete from public.users where id = p_id;
@@ -481,8 +500,11 @@ begin
       into has_mail using p_box;
   end if;
   if not has_mail then return; end if;
-  return query update public.push_subs set last_push = now()
-    where user_id = p_box and (last_push is null or last_push < now() - interval '10 seconds')
+  return query update public.push_subs set last_push = now(), rings = rings + 1
+    where user_id = p_box and (last_push is null or last_push < now() - case
+        -- Version 1.2: Holt niemand die Post ab, klingelt es nach 30 Mal nur noch jede Minute, nach 100 Mal alle 5 Minuten. So kann niemand ein Handy dauernd klingeln lassen.
+        when rings < 30 then interval '10 seconds' when rings < 100 then interval '1 minute'
+        else interval '5 minutes' end)
     returning endpoint;
 end $_$;
 
@@ -851,7 +873,8 @@ CREATE TABLE public.push_subs (
     endpoint text NOT NULL,
     user_id text,
     created_at timestamp with time zone DEFAULT now(),
-    last_push timestamp with time zone
+    last_push timestamp with time zone,
+    rings integer DEFAULT 0 NOT NULL
 );
 
 -- Name: rate_log; Type: TABLE; Schema: public; Owner: -
@@ -1233,6 +1256,17 @@ REVOKE ALL ON FUNCTION public.inbox_total_sub() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.inbox_no_change() FROM PUBLIC;
 
 -- ======================================================================
+-- Version 1.2: Umschläge pro Briefkasten und Stunde (nur Zahlen, nach der Stunde gelöscht)
+-- ======================================================================
+CREATE TABLE public.put_count (
+    box text NOT NULL,
+    stunde timestamp with time zone NOT NULL,
+    klein integer NOT NULL DEFAULT 0,
+    gross integer NOT NULL DEFAULT 0,
+    PRIMARY KEY (box, stunde)
+);
+
+-- ======================================================================
 -- Version 1: Schutz in der Tiefe
 -- ======================================================================
 -- Zeilenschutz auf allen Tabellen, ohne Regeln: anon und authenticated sehen nichts,
@@ -1251,6 +1285,7 @@ ALTER TABLE public.olm_otks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pin_vault ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pq_keys ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.push_config ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.put_count ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.push_subs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.rate_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sessions ENABLE ROW LEVEL SECURITY;
