@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 # ---- Bauwerte (alle öffentlich) ----
-# Version 1.4 baut auf 1.3 auf. Den Schritt auf 1.4 (Build 8) macht build_app14.py, den auf 1.4.1 (Build 9) build_app141.py, den auf 1.5 (Build 10) build_app15.py.
+# Version 1.4 baut auf 1.3 auf. Den Schritt auf 1.4 (Build 8) macht build_app14.py, den auf 1.4.1 (Build 9) build_app141.py, den auf 1.5 (Build 10) build_app15.py, den auf 1.5.1 (Build 11) build_app151.py, den auf 1.6 (Build 12) build_app16.py.
 VERSION=1.3
 BUILD=7
 SUPPORT="Q4WUC23W"
@@ -27,7 +27,9 @@ python3 -I build_app12.py "$T/c.html" "$T/d.html" >/dev/null
 python3 -I build_app13.py "$T/d.html" "$T/e.html" >/dev/null
 python3 -I build_app14.py "$T/e.html" "$T/f.html" >/dev/null
 python3 -I build_app141.py "$T/f.html" "$T/g.html" >/dev/null
-python3 -I build_app15.py "$T/g.html" "$T/index.html" >/dev/null
+python3 -I build_app15.py "$T/g.html" "$T/h.html" >/dev/null
+python3 -I build_app151.py "$T/h.html" "$T/i.html" >/dev/null
+python3 -I build_app16.py "$T/i.html" "$T/index.html" >/dev/null
 echo "Zwischenstand 1.3:        $(sha256sum "$T/e.html" | cut -c1-64)"
 echo "  erwartet:                864ec42d594ef148605af12e18c3d57e3533f1cd5bdd09e14bdbd795ff2470d5"
 A=$(sha256sum "$T/index.html" | cut -c1-64); B=$(sha256sum ../index.html | cut -c1-64)

@@ -1,0 +1,63 @@
+/* Darstellung */
+.dz16{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;cursor:pointer}
+.dp16{width:20px;height:20px;border-radius:50%;background:var(--f);flex:none}
+.dp16.dw16{width:16px;height:16px;margin-left:auto;margin-right:0}
+.dp16.dw16~.pick{margin-left:0;padding-left:0;width:auto;flex:none;min-width:0}
+.z14 .dp16{width:26px;height:26px;margin-right:2px}
+.dw_face>span{font-family:var(--tx);font-size:1.12rem}
+.dw_accent~.dw_accent::before{left:58px}
+#fen14.klar16{background:linear-gradient(transparent 20%,rgba(0,0,0,.55) 60%);backdrop-filter:none;-webkit-backdrop-filter:none}
+/* Nachrichten verdecken */
+.vd16 #msgs .msg:not(.auf16)>*:not(small,.rx,.vp){filter:blur(8px)}
+.vd16 #msgs .msg:not(.auf16) .quote{filter:blur(8px)}
+.vd16 .prev16{filter:blur(6px)}
+/* Texte auf den neuen Seiten */
+.nkp16{text-align:left;margin:4px 14px 14px;line-height:1.45}
+/* Rundgang */
+#rgx16{margin-left:auto;width:auto;min-height:44px;background:none;border:0;box-shadow:none;color:var(--muted);font-size:1rem;font-weight:500;padding:10px 4px}
+#rgx16[hidden]{display:none}
+.bar16{display:flex;gap:6px;margin:2px 4px 22px}
+.bar16 i{flex:1;height:4px;border-radius:2px;background:var(--line)}
+.bar16 i.an{background:var(--text)}
+.rg16>.gross14{text-align:left;margin:0 4px 8px;text-wrap:balance}
+.rg16>.sub14{text-align:left;margin:0 4px 22px}
+.weg16{background:var(--card);border-radius:18px;padding:16px;margin:0 0 10px}
+.st16{display:flex;gap:14px;align-items:flex-start;position:relative;padding:0 0 16px}
+.st16:last-child{padding:0}
+.st16:not(:last-child)::after{content:"";position:absolute;left:19px;top:44px;bottom:4px;width:2px;background:var(--line)}
+.st16>i{flex:0 0 40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--line);color:var(--text)}
+.st16.an16>i{background:var(--text);color:var(--card)}
+.st16 b{display:block;font-size:1.02rem;font-weight:600;color:var(--text)}
+.st16 small{display:block;font-size:.9rem;line-height:1.4;color:var(--muted);margin-top:2px}
+.zs16{display:inline-flex;align-items:center;gap:6px;margin-top:7px;padding:4px 10px;border-radius:10px;background:var(--line);color:var(--text);font-style:normal;font-size:.85rem;font-weight:600}
+.zs16 .ic{width:14px;height:14px}
+.pk16 .p16{display:flex;gap:4px;width:44px;flex:0 0 44px;background:none;align-items:center}
+.p16 u{width:10px;height:10px;border-radius:50%;background:var(--line);text-decoration:none}
+.p16.r u.an{background:#ff453a}
+.p16.o u.an{background:#ff9f0a}
+.p16.g u.an{background:#30d158}
+#rg16g{margin:0 0 14px}
+/* Zeilen überall gleich hoch, große Schrift läuft nicht mehr über den Rand */
+[data-page] .group>.row.nav{min-height:56px}
+.navbar h1{font-size:min(1.95rem,34px)}
+.zs15.solo15{white-space:nowrap}
+/* Uhrzeit und Haken auf den eigenen Nachrichten */
+.msg.me>small,.msg.me .tick:not(.read){color:rgba(255,255,255,.92)}
+/* Falsche Passwörter: Der Stand steht rechts wie bei den anderen Zeilen */
+#fp16>span{flex:1;display:flex;align-items:center;justify-content:space-between;gap:10px}
+#fp16s{display:block;margin:0;font-size:.95rem;font-weight:400;color:var(--muted);flex:none}
+/* Notfall-Kontakte, Hilferuf, Warnungen */
+.nkc16{background:var(--card);border-radius:18px;padding:22px 16px;display:flex;flex-direction:column;align-items:center;gap:8px;margin:0 0 12px}
+.nkc16 b{font:680 1.55rem/1.25 Code13,Code12,ui-monospace,monospace;letter-spacing:.02em;color:var(--text)}
+#fen14 .nka16{margin-top:16px}
+#fen14 .nkr16{background:#d92d22;color:#fff;margin-top:16px}
+#fen14 .nkz16{background:transparent;color:var(--text);box-shadow:none;margin-top:6px}
+.hri16{width:100%;box-sizing:border-box;margin:0 0 6px}
+#nk16>span,#hr16>span{flex:1;display:flex;align-items:center;justify-content:space-between;gap:10px}
+#nk16s,#hr16s{display:block;margin:0;font-size:.95rem;font-weight:400;color:var(--muted);flex:none}
+.ks16{display:flex;gap:14px;align-self:stretch;margin:16px 4px;padding:16px;border-radius:20px;background:var(--card);border:1px solid #ff9f0a;text-align:left}
+.ks16>i{flex:0 0 40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#ff9f0a;color:#1c1000}
+.ks16 b{display:block;font-size:1.02rem;font-weight:600;color:var(--text)}
+.ks16 small{display:block;font-size:.92rem;line-height:1.4;color:var(--muted);margin-top:3px}
+.ks16 button{width:auto;min-height:0;background:none;border:0;padding:10px 0 0;margin:0;color:var(--text);font-size:.95rem;font-weight:600;text-decoration:underline;text-underline-offset:3px;box-shadow:none}
+.kw16,.last.kl16{color:var(--warn16)}

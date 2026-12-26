@@ -1,6 +1,6 @@
 BESTANDEN  S1.1  Nutzer-Tabelle hat keine Telefonnummer, E-Mail, Name oder sichtbare ID
 BESTANDEN  S1.2  Briefkasten speichert keinen Absender: nur Empfänger-Code, Umschlag, Zeitpunkt
-BESTANDEN  S1.3  Server hat genau diese 19 Tabellen, keine versteckten (Liste in README.md erklärt)
+BESTANDEN  S1.3  Server hat genau diese 21 Tabellen, keine versteckten (Liste in README.md erklärt)
 BESTANDEN  S1.4  Keine Spalte für IP-Adressen außer dem Prüfwert im Zähler gegen Missbrauch (rate_log.ip_hash)
 BESTANDEN  S1.5  IP-Einträge älter als 1 Stunde werden gelöscht
 BESTANDEN  S1.6  Die echte IP-Adresse wird nicht gespeichert, nur ein 64-stelliger Prüfwert
@@ -75,5 +75,15 @@ BESTANDEN  S12.4  Klingel-Bremse: Wird die Post nicht abgeholt, klingelt es 30-m
 BESTANDEN  S12.5  Wer seine App öffnet und die Post abholt, wird danach wieder normal benachrichtigt
 BESTANDEN  S12.6  Nach dem Löschen einer ID (selbst oder automatisch) steht sie nicht mehr als Melder in Meldungen, die Meldung selbst bleibt zur Bearbeitung
 BESTANDEN  S12.7  Die neue Zähl-Tabelle ist von außen nicht lesbar und nicht beschreibbar
+BESTANDEN  S13.1  Notfall-Plätze anlegen: nur angemeldet, höchstens 5, nur gültige Werte, „zwei zusammen“ braucht mindestens zwei
+BESTANDEN  S13.2  Niemand kann den Notfall-Platz einer anderen ID überschreiben
+BESTANDEN  S13.3  Fünf falsche Codes sperren den Platz, danach geht auch der richtige nicht mehr. Die ID bleibt
+BESTANDEN  S13.4  Erneutes Speichern hebt die Sperre nicht auf, erst ein neuer Code
+BESTANDEN  S13.5  Der richtige Code löscht ID, Post, Geräte und Plätze sofort, die ID bleibt gesperrt
+BESTANDEN  S13.6  Das Handy bekommt danach das Geheimnis zum Nachprüfen, und nur für den benutzten Platz. Gespeichert ist kein Bezug zur ID
+BESTANDEN  S13.7  „Zwei zusammen“: Einer allein reicht nie, auch nicht doppelt, und nach 24 Stunden zählt sein Code nicht mehr. Bis dahin verrät der Server nichts
+BESTANDEN  S13.8  „Zwei zusammen“: Der zweite Code innerhalb von 24 Stunden löscht, das Handy bekommt beide Geheimnisse
+BESTANDEN  S13.9  Entfernte Notfall-Kontakte und gelöschte IDs hinterlassen keinen Platz, der Code tut dann nichts mehr
+BESTANDEN  S13.10  Die neuen Tabellen sind von außen nicht lesbar und nicht beschreibbar
 
-Ergebnis: 77 von 77 bestanden
+Ergebnis: 87 von 87 bestanden

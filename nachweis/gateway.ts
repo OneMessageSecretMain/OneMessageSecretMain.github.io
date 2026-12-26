@@ -1,5 +1,5 @@
 // @ts-nocheck
-// onemessagesecret: Edge Function "gateway" = Server B, Eingang (Version 1.1)
+// onemessagesecret: Edge Function "gateway" = Server B, Eingang (Version 1.3: Notfall-Kontakte)
 // Bekommt von Server A (Cloudflare) nur verschlüsselte Anfragen, öffnet sie, ruft die freigegebenen
 // Server-Funktionen auf und schickt die Antwort verschlüsselt zurück. Server B sieht dabei nie die
 // echte IP-Adresse eines Handys, nur die von Server A. Es wird nichts protokolliert.
@@ -118,7 +118,7 @@ const ERLAUBT: Record<string, string> = {
   chain_setup: "read", delete_account: "read", delete_messages: "read", get_key: "read", inbox_ack: "read",
   inbox_take: "read", logout: "read", olm_count: "read", olm_identity: "read", olm_publish: "read",
   pin_clear: "read", pin_setup2: "read", pq_get: "read", pq_publish: "read", remove_sub: "read",
-  report_bug: "read", report_user: "read", save_sub: "read", touch: "read", verify_cancel: "read",
+  nk_set: "read", nk_check: "read", nk_fire: "pin", report_bug: "read", report_user: "read", save_sub: "read", touch: "read", verify_cancel: "read",
   verify_put: "read", verify_take: "read", "@notify": "read", "@herkunft": "probe",
 };
 

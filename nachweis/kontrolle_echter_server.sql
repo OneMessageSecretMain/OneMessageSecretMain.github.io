@@ -1,4 +1,4 @@
--- onemessagesecret: Kontrolle, ob der ECHTE Server genau den offengelegten Code ausführt (Server Version 1.2).
+-- onemessagesecret: Kontrolle, ob der ECHTE Server genau den offengelegten Code ausführt (Server Version 1.3).
 -- Nur lesen, ändert nichts. Im Supabase SQL Editor einfügen und "Run" drücken.
 -- Vergleicht pro Funktion getrennt: Code, Einstellungen (Rechte des Erstellers, Suchpfad) und
 -- ob jeder im Internet sie aufrufen darf; pro Tabelle die Spalten und den Schutz.
@@ -27,6 +27,8 @@ erwartet(art, name, code, einst, anon) as (values
   ('Tabelle','claim_count','ea87e877f895bdcc818bc0abf7aa7edd','-','true'),
   ('Tabelle','claim_log','0c50fae5716a136c43cc9995d220abe6','-','true'),
   ('Tabelle','deleted_ids','4f0b0f5ecb69947b0dedf31bf8331572','-','true'),
+  ('Tabelle','helper_fired','5f4bbc705ddddd70753cb8d996f311fe','-','true'),
+  ('Tabelle','helper_slots','3a5d581671c8dbe818b41157513621bf','-','true'),
   ('Tabelle','inbox','b8f6589c8dfffba36703b38bf27397e8','-','true'),
   ('Tabelle','inbox_total','17aac3166a63c36919f82c3cbe88a25f','-','true'),
   ('Tabelle','ip_salt','5a7929cfa674272e8e7991dd97bccbe0','-','true'),
@@ -44,7 +46,7 @@ erwartet(art, name, code, einst, anon) as (values
   ('Funktion','chain_setup(p_id text, p_token text, p_tip text)','d3b437573261c9e6d67dc63f689a69bc','7faab1deb7e4b50fed1da1a73918c256','true'),
   ('Funktion','check_login(p_id text, p_token text)','c4526706d2eb58f2223a17d24608368e','7faab1deb7e4b50fed1da1a73918c256','false'),
   ('Funktion','claim_budget_ok(p_peer text)','04046a51a1f861d947e19b11c4f66835','7faab1deb7e4b50fed1da1a73918c256','false'),
-  ('Funktion','delete_account(p_id text, p_token text)','6596514acbeb853fe2cbcd4545f6e77b','7faab1deb7e4b50fed1da1a73918c256','true'),
+  ('Funktion','delete_account(p_id text, p_token text)','8981a822c49116c253591cd5e963528c','7faab1deb7e4b50fed1da1a73918c256','true'),
   ('Funktion','drop_sub(p_endpoint text)','f159b3a42408f4b69834b99004a066c8','7faab1deb7e4b50fed1da1a73918c256','false'),
   ('Funktion','get_key(p_id text)','53de6c32d7ecb6af8e07a675172a9ea0','7faab1deb7e4b50fed1da1a73918c256','true'),
   ('Funktion','gw_ok()','33d210307876ade0bc648e5285defec0','7faab1deb7e4b50fed1da1a73918c256','false'),
@@ -58,6 +60,9 @@ erwartet(art, name, code, einst, anon) as (values
   ('Funktion','ip_tag()','fa430174f34ab9334aceea2d50bf1e42','7faab1deb7e4b50fed1da1a73918c256','false'),
   ('Funktion','login(p_id text, p_otp text)','819684e8272e12b3ddfc95da6c483e84','7faab1deb7e4b50fed1da1a73918c256','true'),
   ('Funktion','logout(p_id text, p_token text)','54ffcfe1742810c52f9c54a1fef780e6','7faab1deb7e4b50fed1da1a73918c256','true'),
+  ('Funktion','nk_check(p_slots jsonb)','b9a2ae3b958d57f78668579c6f5f2a9b','7faab1deb7e4b50fed1da1a73918c256','true'),
+  ('Funktion','nk_fire(p_slot text, p_d text)','d2af710fbc8e3f29ee67964819ceabba','7faab1deb7e4b50fed1da1a73918c256','true'),
+  ('Funktion','nk_set(p_id text, p_token text, p_slots jsonb, p_need integer)','9abc08674201def4a68f26210f4a2872','7faab1deb7e4b50fed1da1a73918c256','true'),
   ('Funktion','olm_claim2(p_peer text)','5680cbf4566e17eafd578929e7d4e4c7','7faab1deb7e4b50fed1da1a73918c256','true'),
   ('Funktion','olm_count(p_id text, p_token text)','79a0dfe61ea08d700f5acaa9e6b4be4e','7faab1deb7e4b50fed1da1a73918c256','true'),
   ('Funktion','olm_identity(p_id text)','932f28752d01204966fc5891dd602529','7faab1deb7e4b50fed1da1a73918c256','true'),
@@ -68,7 +73,7 @@ erwartet(art, name, code, einst, anon) as (values
   ('Funktion','pq_get(p_id text)','df73eac102dc5f5a36fd18f9d811b59a','7faab1deb7e4b50fed1da1a73918c256','true'),
   ('Funktion','pq_publish(p_id text, p_token text, p_pk text, p_sig text)','cf3a451e03db151f8fa92f3e98f346e4','7faab1deb7e4b50fed1da1a73918c256','true'),
   ('Funktion','purge_idle()','853013027230506f6e63fe66558cd499','7faab1deb7e4b50fed1da1a73918c256','false'),
-  ('Funktion','purge_one(p_id text)','1aa47df8668a8fba975a9eff1cf5213b','7faab1deb7e4b50fed1da1a73918c256','false'),
+  ('Funktion','purge_one(p_id text)','d59fdb13518e5e6f595924342732c03b','7faab1deb7e4b50fed1da1a73918c256','false'),
   ('Funktion','push_ring(p_box text)','45c0c28d36e52b58ce963dbfabfc5941','7faab1deb7e4b50fed1da1a73918c256','false'),
   ('Funktion','push_test(p_id text, p_token text)','749c485f2c552b1f884960006359a84c','7faab1deb7e4b50fed1da1a73918c256','false'),
   ('Funktion','rate_check(p_kind text, p_max integer, p_window interval)','eb521bdf90803d17bc9077bb147c855b','7faab1deb7e4b50fed1da1a73918c256','false'),

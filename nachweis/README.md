@@ -1,4 +1,4 @@
-# Nachweise für One Message Secret (Version 1.5)
+# Nachweise für One Message Secret (Version 1.6)
 
 Dieser Ordner belegt, was One Message Secret über seine Sicherheit sagt. Jede Aussage hat einen Test,
 den du selbst laufen lassen kannst. Die Tests stammen vom Entwickler; eine unabhängige Prüfung
@@ -20,6 +20,39 @@ und PIN gibt er Server B einen stündlich wechselnden Prüfwert mit, aus dem sic
 Umschläge abgeben und Lesen bekommen keinen Prüfwert, damit Server B Absender nicht gruppieren kann.
 Damit die App beim Abrufen nicht ständig fragen muss (Gratis-Grenzen), wartet Server B bis zu 8 Sekunden auf neue Post (länger bricht Supabase die Anfrage ab).
 Die App prüft bei jedem Start selbst, ob Server B ihre IP sieht, und warnt sonst dauerhaft.
+
+## Neu in Version 1.6: Notfall-Kontakte, Stiller Hilferuf, Warnungen
+
+Alle neuen Schutzfunktionen sind ab Werk aus. Braucht **Server Version 1.3**.
+
+- **Notfall-Kontakte** (N37, S13): Bis zu fünf beim Treffen geprüfte Kontakte können mit einem Code aus drei Wörtern die ID löschen, auf Wunsch
+  nur zu zweit. Aus den Wörtern und einem Zufallswert, den nur der Kontakt hat, entsteht mit Argon2id ein Geheimnis. Der Server kennt davon
+  nur SHA-256, lässt fünf Versuche zu und weiß nicht, wer der Kontakt ist. Das Handy prüft das Geheimnis selbst nach: Der Server allein
+  kann kein Handy leeren (N37.4). Drei Wörter gegen Raten ohne Server: 256³ mal Argon2id, und nur, wenn jemand den Zufallswert **und** die
+  Prüfsumme vom Server hat.
+- **Stiller Hilferuf** (N38): Ein zweiter Code auf der Sperre schickt eine Nachricht, zu sehen ist nur „Falsches Passwort“. Im Gerätespeicher liegt immer
+  ein gleich großes Feld, so sieht man nicht, ob er eingerichtet ist. Grenze: Wer die Netzwerk-Verbindung des Handys mitschneidet, sieht, dass gesendet wird.
+- **Anderer Schlüssel bei einem Kontakt** (N39): war schon immer gesperrt, steht jetzt deutlich im Chat und in der Liste.
+- **Warnung bei neuem Gerät** (N20.5, N40): meldet, wenn die ID mit einer Sicherung woanders geöffnet wurde. Zurückholen kann das alte Gerät sie nicht.
+- **Falsche Passwörter** (N36.5 bis N36.7): Auf Wunsch leert sich die App nach 10 oder 20 falschen Versuchen. Grenze: Das zählt die App selbst. Wer den
+  Speicher des Geräts kopiert, umgeht das Zählen; dagegen schützt das Passwort mit Argon2id.
+- **Behobene Schwachstelle** (N41): Speicherte die App genau in dem Augenblick, in dem sie sich sperrte, konnten Kontakte, Namen, Einstellungen und Anmelde-Codes bis zum
+  nächsten Entsperren unverschlüsselt im Gerätespeicher liegen. Betroffen waren alle Versionen bis 1.5. Der Chatverlauf und die Schlüssel zum Entschlüsseln waren weiter mit dem Passwort geschützt.
+  Beim Notfall-Löschen ist der Speicher jetzt außerdem als Erstes weg.
+- **Nachrichten verdecken**, Rundgang, neue Darstellungs-Seite, bessere Lesbarkeit eigener Nachrichten (N36).
+- Verschlüsselung, IDs, `vermittler.js` und `sw.js` sind unverändert (`build_app16.py`, `app16.js`, `app16.css`, `englisch16.json`).
+
+## Neu in Server Version 1.3
+
+Zwei Tabellen (`helper_slots`, `helper_fired`) und drei Funktionen (`nk_set`, `nk_check`, `nk_fire`) für die Notfall-Kontakte (S13). Sonst ist nichts geändert.
+
+## Neu in Version 1.5.1: Melden überall, Regeln vorab lesbar (nicht einzeln veröffentlicht, in 1.6 enthalten)
+
+- **Melden** geht für Personen, Gruppen und einzelne Nachrichten (N35.1 bis N35.3). Mit geht nur: Grund, eigener Text, wen man meldet,
+  bei Gruppen Name und Kennung der Gruppe. Nachrichten nur, wenn man sie mitschickt; Fotos, Videos, Sprache und Dateien nur als Platzhalter.
+  Der Server bleibt unverändert (`report_user`). Bei Gruppen steht als Ziel der Code der Person, die die Gruppe erstellt hat.
+- **Nutzungsregeln und Datenschutz** lassen sich vor dem Anlegen einer ID lesen, ohne Verbindung ins Netz (N35.5).
+- Verschlüsselung, IDs, Prüfungen, Server und `sw.js` sind unverändert (`build_app151.py`, `app151.js`, `app151.css`, `englisch151.json`).
 
 ## Neu in Version 1.5: Dateien, Alles aus dem Chat, Rückgängig, Schriftart
 
@@ -80,25 +113,26 @@ erklärt die App, warum sie nicht startet, statt mit einer Fehlermeldung abzubre
 | Datei | Was sie belegt |
 |---|---|
 | `nachbauen.sh` | Baut die App aus dem Quellcode nach und vergleicht mit der veröffentlichten `index.html` („GLEICH“) |
-| `basis-1.25.txt`, `build_app.py`, `build_app11.py`, `build_app111.py`, `build_app12.py`, `app12.css`, `app12.js`, `schriften.json`, `build_app13.py`, `app13.css`, `app13.js`, `schriften13.json`, `build_app14.py`, `app14.css`, `app14.js`, `englisch14.json`, `build_app141.py`, `build_app15.py`, `app15.css`, `app15.js`, `englisch15.json`, `schriften15.json`, `hpke.js`, `gateway_oeffentlich.json` | Quellcode und Bau-Skripte dafür (nur Python, keine Pakete) |
+| `basis-1.25.txt`, `build_app.py`, `build_app11.py`, `build_app111.py`, `build_app12.py`, `app12.css`, `app12.js`, `schriften.json`, `build_app13.py`, `app13.css`, `app13.js`, `schriften13.json`, `build_app14.py`, `app14.css`, `app14.js`, `englisch14.json`, `build_app141.py`, `build_app15.py`, `app15.css`, `app15.js`, `build_app151.py`, `app151.css`, `app151.js`, `englisch151.json`, `build_app16.py`, `app16.css`, `app16.js`, `englisch16.json`, `englisch15.json`, `schriften15.json`, `hpke.js`, `gateway_oeffentlich.json` | Quellcode und Bau-Skripte dafür (nur Python, keine Pakete) |
 | `pruefsummen.md` | Prüfsumme (SHA-256) jeder veröffentlichten Version zum Vergleichen |
 | `signatur_pruefen.py` | Ob `index.html` wirklich vom Entwickler unterschrieben ist |
 | `schema.sql` | Der komplette Server: alle Tabellen, Funktionen und Rechte, ohne Daten |
-| `pruefungen.sql`, `pruefen.sh` | 77 Prüfungen am Server-Code (S1 bis S12) |
+| `pruefungen.sql`, `pruefen.sh` | 87 Prüfungen am Server-Code (S1 bis S13) |
 | `server_1_1.sql` | Update eines laufenden Servers von Version 1 auf 1.1 (ergibt genau `schema.sql`, nachgewiesen mit `kontrolle_echter_server.sql`) |
 | `server_1_2.sql` | Update eines laufenden Servers von Version 1.1 auf 1.2 (ergibt genau `schema.sql`) |
+| `server_1_3.sql` | Update eines laufenden Servers von Version 1.2 auf 1.3 (ergibt genau `schema.sql`) |
 | `vermittler.js` | Server A (Cloudflare Worker), ohne Geheimnisse |
 | `gateway.ts` | Server B, Eingang (Supabase Edge Function), ohne Geheimnisse |
 | `vermittler_nachweis.py` | 25 Prüfungen und Angriffe an Server A und B (V1 bis V7) |
 | `testserver.py`, `vermittler_lokal.mjs`, `umschlag.py` | Lokaler Nachbau von Server A und B für die Prüfungen; `umschlag.py` ist eine unabhängige Gegenseite mit pyhpke |
 | `kontrolle_echter_server.sql` | Abgleich: läuft auf dem echten Server genau dieser Code? |
 | `notify.ts` | Die Funktion für Benachrichtigungen (ohne Inhalt, ohne Absender) |
-| `app_nachweis.py` | Prüfungen an der echten App über den echten Server A und B gegen den echten Server-Code (N1 bis N34) |
+| `app_nachweis.py` | Prüfungen an der echten App über den echten Server A und B gegen den echten Server-Code (N1 bis N41) |
 | `gleichzeitig_nachweis.py` | 8 Prüfungen: Die Grenzen am Server halten auch bei vielen gleichzeitigen Anfragen, auch die Gesamtgrenze über alle Briefkästen (G1 bis G8) |
 | `update_nachweis.py` | 13 Prüfungen am Update-Schutz (U1 bis U13) und seine bekannte Lücke (Austausch von `sw.js`) |
 | `bericht_*.md`, `bericht_server.txt`, `bericht_gleichzeitig.txt` | Ergebnisse des letzten Laufs |
 
-## Was der Server speichert (alle 19 Tabellen)
+## Was der Server speichert (alle 21 Tabellen)
 
 | Tabelle | Inhalt |
 |---|---|
@@ -108,6 +142,8 @@ erklärt die App, warum sie nicht startet, statt mit einer Fehlermeldung abzubre
 | `inbox_total` | Eine Zahl: wie viele Bytes alle Umschläge zusammen belegen (für die Gesamtgrenze) |
 | `olm_ids`, `olm_otks`, `pq_keys` | Öffentliche Schlüssel zum Verschlüsseln an diesen Nutzer |
 | `pin_vault` | Nur bei PIN-Entsperren: Prüfsummen von PIN und Gerät, verschlüsseltes Geheimnis |
+| `helper_slots` | Nur bei Notfall-Kontakten: Zufallskennung, Code des Besitzers, Prüfsumme des Notfall-Codes, wie viele nötig sind, falsche Versuche. Nicht, wer der Kontakt ist |
+| `helper_fired` | Nach dem Löschen durch Notfall-Kontakte: Zufallskennung und Geheimnis, damit sich das Handy leert. Ohne ID, wird nach frühestens 400 Tagen gelöscht |
 | `push_subs` | Benachrichtigungs-Adresse des Geräts, Code, Zeit der letzten Benachrichtigung, wie oft seit dem letzten Abholen geklingelt wurde |
 | `put_count` | Empfänger-Code, volle Stunde und zwei Zahlen: wie viele kleine und große Umschläge ankamen (Schutz gegen Missbrauch). Nichts zum Absender. Zahlen früherer Stunden werden beim nächsten Umschlag gelöscht |
 | `push_config` | Schlüssel des Servers für Benachrichtigungen, nur für den Server lesbar |
