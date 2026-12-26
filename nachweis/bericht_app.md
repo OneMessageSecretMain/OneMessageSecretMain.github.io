@@ -1,9 +1,9 @@
 # onemessagesecret: Nachweis App
 
-Geprüfte Datei: index.html, SHA-256 2c606b60c8868984d1912ff821efeb42bf243c82ed8f0b3681c9e23f8c9d5c7b
+Geprüfte Datei: index.html, SHA-256 bdc598196d7f9d3886b2f0f0a872287f154b60ff9650a0740a3dca654d63cd75
 
-Zeit: 2026-12-24 22:32  
-Ergebnis: 118 von 118 bestanden
+Zeit: 2026-12-26 13:47  
+Ergebnis: 145 von 145 bestanden
 
 | Nr | Aussage | Ergebnis |
 |---|---|---|
@@ -78,6 +78,7 @@ Ergebnis: 118 von 118 bestanden
 | N20.1 | Die Sicherung braucht das Passwort, verrät von außen nichts und enthält weder Chats noch laufende Sitzungen | bestanden |
 | N20.2 | Ohne richtigen Code geht nichts. Mit Datei, Code und Passwort sind ID, Name, Kontakte und Prüfungen wieder da | bestanden |
 | N20.3 | Danach schreiben beide normal weiter, ohne neue Prüfung, und das alte Handy ist abgemeldet | bestanden |
+| N20.5 | Warnung bei neuem Gerät: Das alte Handy meldet, dass die ID woanders geöffnet wurde, aber nur einmal. Das neue Handy meldet nichts | bestanden |
 | N20.4 | Dieselbe Sicherung ein zweites Mal: Sie wird abgelehnt und stört das neue Handy nicht | bestanden |
 | N21.1 | Deutsch ist Standard. Auf Englisch ist die ganze App englisch, Nachrichten und Namen bleiben unverändert | bestanden |
 | N22.1 | Einschalten braucht das Passwort. Danach öffnet die Gesichts- oder Fingerprüfung die App, gespeichert ist nur ein verschlüsselter Umschlag | bestanden |
@@ -122,8 +123,34 @@ Ergebnis: 118 von 118 bestanden
 | N34.7 | Dem Gerätespeicher sieht man nicht an, ob es einen Notfall-Code gibt: Das Feld ist immer gefüllt | bestanden |
 | N34.8 | Umzugs-Datei: 16-stelliger Code mit Argon2id wie bei der Sicherung, keine ID im Dateinamen | bestanden |
 | N34.9 | Getarnt als Rechner steht nichts da, was die App verrät | bestanden |
+| N35.5 | Nutzungsregeln und Datenschutz lassen sich vor dem Anlegen einer ID lesen, ohne Anfrage an den Server; nirgends steht mehr „Testversion“ | bestanden |
+| N35.1 | Eine Nachricht melden: Ohne Grund geht es nicht, mit geht genau diese Nachricht und keine andere | bestanden |
+| N35.2 | Eine Gruppe melden: Nachrichten gehen nur mit, wenn man es einschaltet. Eigene Gruppen und eigene Nachrichten lassen sich nicht melden | bestanden |
+| N35.3 | Eine Person in der Gruppe melden und dabei blockieren | bestanden |
+| N35.4 | Kein Netz beim Melden: Die Meldung bleibt mit dem Text stehen, nichts wird blockiert, der zweite Versuch kommt an | bestanden |
+| N36.1 | Rundgang nach dem Anlegen: fünf Seiten ohne Abgeschnittenes, Zurück, Überspringen, Zeilen führen ans Ziel, unter Entdecken wieder da | bestanden |
+| N36.2 | Darstellung: alle sechs Einstellungen lassen sich im Fenster wählen, die Zeile zeigt den neuen Wert, keine Kacheln mehr | bestanden |
+| N36.3 | Eigene Nachrichten sind in jedem Design und jeder Farbe gut lesbar (Kontrast mindestens 4,5) | bestanden |
+| N36.4 | Nachrichten verdecken: aus ab Werk, dann unscharf, nur beim Gedrückthalten lesbar, kurzes Tippen öffnet das Menü statt des Links | bestanden |
+| N36.5 | Falsche Passwörter: aus ab Werk, warnt ab drei übrigen Versuchen, zählt nach Neustart weiter, Fehler des Handys zählen nicht, das richtige Passwort setzt zurück | bestanden |
+| N36.6 | Beim zehnten falschen Passwort ist das Handy leer, auch ohne Internet: keine ID, keine Nachrichten im Speicher | bestanden |
+| N36.7 | Ist es ausgeschaltet, löscht auch das zwölfte falsche Passwort nichts, und es steht keine Warnung da | bestanden |
+| N37.1 | Notfall-Kontakte: aus ab Werk, nur mit beim Treffen geprüften Kontakten, der Kontakt muss zustimmen, jeder bekommt einen eigenen Code aus drei Wörtern | bestanden |
+| N37.2 | Der Code steht nirgends: nicht im offenen Speicher, nicht beim Server, nicht im Netz. Der Server weiß nicht, wer der Notfall-Kontakt ist | bestanden |
+| N37.3 | Drei Wörter gehen nie als Nachricht raus. Ein falscher Code löscht nichts und wird gezählt. Bei zwei nötigen Kontakten reicht einer nicht | bestanden |
+| N37.4 | Der Server allein kann kein Handy leeren: Behauptet er nur, ein Kontakt habe gelöscht, bleibt alles da | bestanden |
+| N37.5 | Mit dem zweiten Code ist die ID auf dem Server weg, das gesperrte Handy leert sich beim Start ohne Passwort, der Chat verschwindet auch beim Notfall-Kontakt | bestanden |
+| N38.1 | Hilferuf: Der Code darf nicht das Passwort sein, der Kontakt wird vorher bereit gemacht, und dem Speicher sieht man nicht an, ob er eingerichtet ist | bestanden |
+| N38.2 | Der Hilfe-Code auf der Sperre: Es steht nur „Falsches Passwort“ da, die App bleibt zu, nichts wird gezählt, und beim Kontakt kommt der Hilferuf an | bestanden |
+| N38.3 | Der Hilferuf geht auch während der Wartezeit und kommt nach einem Funkloch noch an. Im Netz ist der Text nie lesbar | bestanden |
+| N38.4 | Die Probe ist beim Kontakt als Test zu erkennen. Ausgeschaltet gilt der Code nicht mehr, und der Kontakt vergisst den Schlüssel | bestanden |
+| N38.5 | Der Hilfe-Code geht auch auf der PIN-Sperre: Es steht nur „Falsche PIN“ da, nichts wird gezählt | bestanden |
+| N39.1 | Anderer Schlüssel bei einem Kontakt: Karte im Chat, Hinweis in Kopfzeile und Liste, Schreiben gesperrt, nichts geht raus. Mit dem richtigen Schlüssel geht es weiter | bestanden |
+| N40.1 | Warnung bei neuem Gerät: aus ab Werk, kein Alarm bei fehlendem Internet, sonst ein Fenster mit klaren Schritten | bestanden |
+| N40.2 | Ist die App auf dem verlorenen Handy gerade offen, leert sie sich von selbst | bestanden |
 | N10.1 | Mit falschem Passwort bleibt die App gesperrt | bestanden |
 | N10.2 | Der Notfall-Code löscht alles auf dem Handy (Speicher und Nachrichten-Datenbank) | bestanden |
+| N41.1 | Speichert die App genau beim Sperren, bleibt alles verschlüsselt. Beim Notfall-Löschen ist der Speicher sofort leer und bleibt es | bestanden |
 | N0.1 | Keine Programmfehler im Browser während des Tests | bestanden |
 
 Hinweise (keine Prüfung):

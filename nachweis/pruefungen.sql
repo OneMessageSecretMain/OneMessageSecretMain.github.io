@@ -41,9 +41,9 @@ select pg_temp.pruef('S1.1','Nutzer-Tabelle hat keine Telefonnummer, E-Mail, Nam
 select pg_temp.pruef('S1.2','Briefkasten speichert keinen Absender: nur Empfänger-Code, Umschlag, Zeitpunkt',
   (select array_agg(column_name::text order by column_name) from information_schema.columns where table_schema='public' and table_name='inbox')
   = array['box','created_at','env','id']);
-select pg_temp.pruef('S1.3','Server hat genau diese 19 Tabellen, keine versteckten (Liste in README.md erklärt)',
+select pg_temp.pruef('S1.3','Server hat genau diese 21 Tabellen, keine versteckten (Liste in README.md erklärt)',
   (select array_agg(tablename::text order by tablename) from pg_tables where schemaname='public')
-  = array['abuse_reports','bug_reports','claim_count','claim_log','deleted_ids','inbox','inbox_total','ip_salt','olm_ids','olm_otks','pin_vault','pq_keys','push_config','push_subs','put_count','rate_log','sessions','users','verify_links'],
+  = array['abuse_reports','bug_reports','claim_count','claim_log','deleted_ids','helper_fired','helper_slots','inbox','inbox_total','ip_salt','olm_ids','olm_otks','pin_vault','pq_keys','push_config','push_subs','put_count','rate_log','sessions','users','verify_links'],
   (select string_agg(tablename, ', ' order by tablename) from pg_tables where schemaname='public'));
 select pg_temp.pruef('S1.4','Keine Spalte für IP-Adressen außer dem Prüfwert im Zähler gegen Missbrauch (rate_log.ip_hash)',
   (select array_agg(table_name||'.'||column_name) from information_schema.columns where table_schema='public' and column_name ~* '(^ip$|_ip$|^ip_|addr)') = array['rate_log.ip_hash']);
@@ -391,6 +391,52 @@ select pg_temp.pruef('S12.6','Nach dem Löschen einer ID (selbst oder automatisc
   and not exists (select 1 from public.bug_reports where user_id = lpad('c3',64,'0')) and not exists (select 1 from public.put_count where box = lpad('c1',64,'0')));
 select pg_temp.pruef('S12.7','Die neue Zähl-Tabelle ist von außen nicht lesbar und nicht beschreibbar',
   not has_table_privilege('anon','public.put_count','SELECT') and not has_table_privilege('anon','public.put_count','INSERT') and (select relrowsecurity from pg_class where oid = 'public.put_count'::regclass));
+select pg_temp.kopf('{}');
+-- ---------- S13 Server Version 1.3: Notfall-Kontakte ----------
+select pg_temp.kopf('{"x-om-gw":"gw-geheimnis-0123456789abcdef0123456789abcdef","x-om-tag":"33333333333333333333333333333333cccccccccccccccc"}');
+insert into public.users(id, public_key, token_hash) select lpad(x, 64, '0'), 'K', encode(sha256(convert_to('T','UTF8')),'hex') from unnest(array['d1','d2','d3','d4']) x;
+create function pg_temp.d(x text) returns text language sql as $$ select encode(sha256(convert_to('geheim'||x,'UTF8')),'hex') $$;
+create function pg_temp.v(x text) returns text language sql as $$ select encode(sha256(decode(pg_temp.d(x),'hex')),'hex') $$;
+create function pg_temp.slots(variadic x text[]) returns jsonb language sql as $$ select coalesce(jsonb_agg(jsonb_build_object('s', lpad(y,64,'a'), 'v', pg_temp.v(y))), '[]') from unnest(x) y $$;
+create function pg_temp.nk(o text, t text, s jsonb, n int) returns text language plpgsql as $$ begin perform public.nk_set(lpad(o,64,'0'), t, s, n); return 'ok'; exception when others then return sqlerrm; end $$;
+create temp table x13(k text, ok boolean);
+insert into x13 select '1', pg_temp.nk('d1','FALSCH',pg_temp.slots('b1'),1) <> 'ok' and pg_temp.nk('d1','T',pg_temp.slots('b1','b2','b3','b4','b5','b6'),1) <> 'ok' and pg_temp.nk('d1','T','[{"s":"x","v":"y"}]',1) <> 'ok'
+  and pg_temp.nk('d1','T',pg_temp.slots('b1'),2) <> 'ok' and pg_temp.nk('d1','T','{}',1) <> 'ok' and pg_temp.nk('d1','T',pg_temp.slots('b1','b2'),1) = 'ok';
+select pg_temp.pruef('S13.1','Notfall-Plätze anlegen: nur angemeldet, höchstens 5, nur gültige Werte, „zwei zusammen“ braucht mindestens zwei',
+  (select ok from x13 where k = '1') and (select count(*) from public.helper_slots where owner = lpad('d1',64,'0')) = 2);
+select pg_temp.pruef('S13.2','Niemand kann den Notfall-Platz einer anderen ID überschreiben',
+  pg_temp.nk('d2','T',pg_temp.slots('b1'),1) <> 'ok' and (select owner from public.helper_slots where slot = lpad('b1',64,'a')) = lpad('d1',64,'0'));
+create temp table w13(i int, a text);
+do $$ begin for i in 1..6 loop insert into w13 values (i, public.nk_fire(lpad('b1',64,'a'), pg_temp.d('falsch'))); end loop; end $$;
+select pg_temp.pruef('S13.3','Fünf falsche Codes sperren den Platz, danach geht auch der richtige nicht mehr. Die ID bleibt',
+  (select string_agg(a, ',' order by i) from w13) = 'falsch:4,falsch:3,falsch:2,falsch:1,falsch:0,gesperrt' and public.nk_fire(lpad('b1',64,'a'), pg_temp.d('b1')) = 'gesperrt'
+  and exists (select 1 from public.users where id = lpad('d1',64,'0')) and public.nk_check(jsonb_build_array(lpad('b1',64,'a'))) = '[]');
+select pg_temp.nk('d1','T',pg_temp.slots('b1','b2'),1);
+insert into x13 select '4', public.nk_fire(lpad('b1',64,'a'), pg_temp.d('b1')) = 'gesperrt' and pg_temp.nk('d1','T',jsonb_build_array(jsonb_build_object('s',lpad('b1',64,'a'),'v',pg_temp.v('neu')), pg_temp.slots('b2')->0),1) = 'ok';
+select pg_temp.pruef('S13.4','Erneutes Speichern hebt die Sperre nicht auf, erst ein neuer Code',
+  (select ok from x13 where k = '4') and (select tries from public.helper_slots where slot = lpad('b1',64,'a')) = 0);
+insert into public.inbox(box, env) values (lpad('d1',64,'0'), 'x'); insert into public.push_subs(endpoint, user_id) values ('https://fcm.googleapis.com/d1', lpad('d1',64,'0'));
+insert into x13 select '5', public.nk_fire(lpad('b2',64,'a'), pg_temp.d('b2')) = 'weg';
+select pg_temp.pruef('S13.5','Der richtige Code löscht ID, Post, Geräte und Plätze sofort, die ID bleibt gesperrt',
+  (select ok from x13 where k = '5') and not exists (select 1 from public.users where id = lpad('d1',64,'0')) and not exists (select 1 from public.inbox where box = lpad('d1',64,'0'))
+  and not exists (select 1 from public.push_subs where user_id = lpad('d1',64,'0')) and not exists (select 1 from public.helper_slots where owner = lpad('d1',64,'0')) and exists (select 1 from public.deleted_ids where id = lpad('d1',64,'0')));
+select pg_temp.pruef('S13.6','Das Handy bekommt danach das Geheimnis zum Nachprüfen, und nur für den benutzten Platz. Gespeichert ist kein Bezug zur ID',
+  public.nk_check(jsonb_build_array(lpad('b1',64,'a'), lpad('b2',64,'a'))) = jsonb_build_array(pg_temp.d('b2')) and public.nk_fire(lpad('b2',64,'a'), pg_temp.d('b2')) = 'weg'
+  and (select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_schema = 'public' and table_name = 'helper_fired') = 'slot,d,at');
+select pg_temp.nk('d2','T',pg_temp.slots('c1','c2','c3'),2);
+insert into w13 values (11, public.nk_fire(lpad('c1',64,'a'), pg_temp.d('c1'))), (12, public.nk_fire(lpad('c1',64,'a'), pg_temp.d('c1')));
+update public.helper_slots set fired = now() - interval '25 hours' where slot = lpad('c1',64,'a');
+insert into w13 values (13, public.nk_fire(lpad('c2',64,'a'), pg_temp.d('c2')));
+select pg_temp.pruef('S13.7','„Zwei zusammen“: Einer allein reicht nie, auch nicht doppelt, und nach 24 Stunden zählt sein Code nicht mehr. Bis dahin verrät der Server nichts',
+  (select string_agg(a, ',' order by i) from w13 where i > 10) = 'warten,warten,warten' and exists (select 1 from public.users where id = lpad('d2',64,'0')) and public.nk_check(jsonb_build_array(lpad('c1',64,'a'), lpad('c2',64,'a'))) = '[]');
+insert into x13 select '8', public.nk_fire(lpad('c3',64,'a'), pg_temp.d('c3')) = 'weg';
+select pg_temp.pruef('S13.8','„Zwei zusammen“: Der zweite Code innerhalb von 24 Stunden löscht, das Handy bekommt beide Geheimnisse',
+  (select ok from x13 where k = '8') and not exists (select 1 from public.users where id = lpad('d2',64,'0')) and jsonb_array_length(public.nk_check(jsonb_build_array(lpad('c1',64,'a'), lpad('c2',64,'a'), lpad('c3',64,'a')))) = 2);
+select pg_temp.nk('d3','T',pg_temp.slots('e1'),1), pg_temp.nk('d4','T',pg_temp.slots('e2'),1); select public.delete_account(lpad('d3',64,'0'),'T'); select pg_temp.nk('d4','T','[]',1);
+select pg_temp.pruef('S13.9','Entfernte Notfall-Kontakte und gelöschte IDs hinterlassen keinen Platz, der Code tut dann nichts mehr',
+  public.nk_fire(lpad('e1',64,'a'), pg_temp.d('e1')) = 'unbekannt' and public.nk_fire(lpad('e2',64,'a'), pg_temp.d('e2')) = 'unbekannt' and exists (select 1 from public.users where id = lpad('d4',64,'0')));
+select pg_temp.pruef('S13.10','Die neuen Tabellen sind von außen nicht lesbar und nicht beschreibbar',
+  not exists (select 1 from unnest(array['helper_slots','helper_fired']) t, unnest(array['SELECT','INSERT','UPDATE','DELETE']) r where has_table_privilege('anon', 'public.'||t, r)) and (select bool_and(relrowsecurity) from pg_class where oid in ('public.helper_slots'::regclass,'public.helper_fired'::regclass)));
 select pg_temp.kopf('{}');
 ------------------------------------------------------------------
 \o
