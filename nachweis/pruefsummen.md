@@ -7,6 +7,7 @@ und lässt sich mit `signatur_pruefen.py` prüfen.
 
 | Version | Build | SHA-256 von index.html | Veröffentlicht |
 |---|---|---|---|
+| 1.7 | 13 | `16d1c18f0b42e593f7f9c646c4b04f1810503d41bd7cd497d694700fc65013b9` | 12/2026 |
 | 1.6 | 12 | `bdc598196d7f9d3886b2f0f0a872287f154b60ff9650a0740a3dca654d63cd75` | 12/2026 |
 | 1.5 | 10 | `2c606b60c8868984d1912ff821efeb42bf243c82ed8f0b3681c9e23f8c9d5c7b` | 12/2026 |
 | 1.4.1 | 9 | `df1fbcbeeee61c92f8c733aa6ce774c462bbc7b9a7ad2e498581ac815950913c` | 12/2026 |

@@ -1,4 +1,4 @@
-# Nachweise für One Message Secret (Version 1.6)
+# Nachweise für One Message Secret (Version 1.7)
 
 Dieser Ordner belegt, was One Message Secret über seine Sicherheit sagt. Jede Aussage hat einen Test,
 den du selbst laufen lassen kannst. Die Tests stammen vom Entwickler; eine unabhängige Prüfung
@@ -9,7 +9,7 @@ durch eine Fachfirma ist vor dem Start in den App-Stores geplant.
 Die App spricht nicht mehr direkt mit dem Server, sondern über zwei getrennte Stellen, nach dem Vorbild von
 Oblivious HTTP (RFC 9458) mit HPKE (RFC 9180):
 
-- **Server A, Vermittler** (`vermittler.js`, Cloudflare Worker): sieht die IP-Adresse des Handys, aber nur
+- **Server A, Vermittler** (`vermittler.js`, Cloudflare Worker): sieht die IP-Adresse des Geräts, aber nur
   verschlüsselte, gepolsterte Bytes. Er weiß nicht, wer man ist, an wen man schreibt oder was man abruft.
   Er speichert nichts und gibt die IP nie weiter.
 - **Server B, Eingang** (`gateway.ts`, Supabase Edge Function): öffnet die Anfrage, ruft die freigegebenen
@@ -21,17 +21,42 @@ Umschläge abgeben und Lesen bekommen keinen Prüfwert, damit Server B Absender 
 Damit die App beim Abrufen nicht ständig fragen muss (Gratis-Grenzen), wartet Server B bis zu 8 Sekunden auf neue Post (länger bricht Supabase die Anfrage ab).
 Die App prüft bei jedem Start selbst, ob Server B ihre IP sieht, und warnt sonst dauerhaft.
 
+## Neu in Version 1.7: Notfallschutz ohne Umwege, Chat-Schloss, Kontakte löschen, einheitliche Sprache
+
+Der Server bleibt unverändert (Version 1.3). Verschlüsselung, IDs, `vermittler.js` und `sw.js` ebenfalls (`build_app17.py`, `app17.js`, `app17b.js`, `app17.css`, `englisch17.json`; neue Wortwahl in `texte17.py`).
+
+- **Internetverbindung erforderlich** (N43): Mit einem Notfall-Kontakt öffnet sich die App erst, wenn der Server geantwortet hat. Wer ein gestohlenes Gerät offline hält,
+  kommt so auch mit richtigem Passwort nicht hinein. Ist die offene App fünf Minuten ohne Verbindung, sperrt sie sich. Abschaltbar.
+  Grenze: Das setzt die App durch. Wer den Speicher kopiert und das Passwort kennt, umgeht es.
+- **Schutz abschalten nur mit Passwort** (N42.3, N42.4): Notfall-Kontakte entfernen, neuer Code, Fehlversuche, Hilferuf, Warnungen und längere Sperrzeiten.
+- **Wartezeit unabhängig von der Uhr** (N42.4): Das Vorstellen der Geräteuhr verkürzt sie nicht mehr. Bis 1.6 war das möglich.
+- **Einfache Passwörter und PINs** werden abgelehnt (N42.1). PIN jetzt bis 16 Ziffern.
+- **Sperren bei Inaktivität** (N44): am Anfang aus, 1 bis 15 Minuten, mit Hinweis zehn Sekunden vorher.
+- **Chats bei allen Kontakten löschen** (N45): am Anfang aus. Eingeschaltet bekommen die Kontakte Ende-zu-Ende verschlüsselt die Prüfwerte der Notfall-Plätze. Ihre Apps löschen den Chat
+  nur, wenn der Server das echte Geheimnis liefert; eine bloße Behauptung reicht nicht. Der Server sieht, dass nach einem Platz gefragt wird, aber nicht, wer fragt.
+- **Android** fragt etwa einmal pro Stunde auch im Hintergrund nach, ob ein Notfall-Kontakt gelöscht hat, und bittet die Tastatur, sich nichts zu merken.
+- **Kontakt löschen, Anfrage ablehnen** (N46, N52): Chat, Name, Bild und Verifizierung verschwinden vom Gerät, die Person erfährt nichts. Schreibt sie wieder, ist das eine neue Anfrage.
+  Dafür bleiben die technischen Schlüssel der Verbindung verschlüsselt auf dem Gerät, sonst ginge diese Nachricht unbemerkt verloren. Wer mein Notfall-Kontakt ist, muss vorher dort mit Passwort entfernt werden.
+- **Gelöschte IDs** (N46.5 bis N46.7): eigener Hinweis statt Server-Fehler. In Gruppen hält ein gelöschtes Mitglied die anderen nicht mehr auf.
+- **Gruppe verlassen löscht den Verlauf** (N47.2): Bis 1.6 blieb er verschlüsselt, aber unsichtbar in der Gerätedatenbank. Alte Reste werden beim ersten Start entfernt.
+- **Gruppenname ändern** (N47.1): Ersteller und Admins. Versionen vor 1.7 zeigen weiter den alten Namen, können ihn aber nicht zurückdrehen.
+- **Mehrere Nachrichten auswählen** (N48): weiterleiten oder löschen.
+- **Chat-Schloss** (N49, N52.4): eine PIN für alle gesperrten Chats oder eine eigene je Chat. Gespeichert ist nur ein Argon2id-Wert im verschlüsselten Speicher, fünf falsche PINs sperren die App.
+  Grenze: Das Schloss schützt die offene App vor fremden Blicken. Es ist keine zweite Verschlüsselung: Wer das App-Passwort kennt, kann die PIN neu setzen.
+- **Kontakt auf Zeit** (N50): 1 Tag, 1 Woche oder 1 Monat, dann löscht die App Kontakt und Chat, sobald sie entsperrt ist. Es zählt die Uhr des Geräts.
+- **Höchster Schutz** (N51): ein Schalter für die strengsten Einstellungen. Schaltet nichts ein, was von selbst Daten löscht, und stellt beim Ausschalten die vorherigen wieder her.
+
 ## Neu in Version 1.6: Notfall-Kontakte, Stiller Hilferuf, Warnungen
 
 Alle neuen Schutzfunktionen sind ab Werk aus. Braucht **Server Version 1.3**.
 
 - **Notfall-Kontakte** (N37, S13): Bis zu fünf beim Treffen geprüfte Kontakte können mit einem Code aus drei Wörtern die ID löschen, auf Wunsch
   nur zu zweit. Aus den Wörtern und einem Zufallswert, den nur der Kontakt hat, entsteht mit Argon2id ein Geheimnis. Der Server kennt davon
-  nur SHA-256, lässt fünf Versuche zu und weiß nicht, wer der Kontakt ist. Das Handy prüft das Geheimnis selbst nach: Der Server allein
-  kann kein Handy leeren (N37.4). Drei Wörter gegen Raten ohne Server: 256³ mal Argon2id, und nur, wenn jemand den Zufallswert **und** die
+  nur SHA-256, lässt fünf Versuche zu und weiß nicht, wer der Kontakt ist. Das Gerät prüft das Geheimnis selbst nach: Der Server allein
+  kann kein Gerät leeren (N37.4). Drei Wörter gegen Raten ohne Server: 256³ mal Argon2id, und nur, wenn jemand den Zufallswert **und** die
   Prüfsumme vom Server hat.
 - **Stiller Hilferuf** (N38): Ein zweiter Code auf der Sperre schickt eine Nachricht, zu sehen ist nur „Falsches Passwort“. Im Gerätespeicher liegt immer
-  ein gleich großes Feld, so sieht man nicht, ob er eingerichtet ist. Grenze: Wer die Netzwerk-Verbindung des Handys mitschneidet, sieht, dass gesendet wird.
+  ein gleich großes Feld, so sieht man nicht, ob er eingerichtet ist. Grenze: Wer die Netzwerk-Verbindung des Geräts mitschneidet, sieht, dass gesendet wird.
 - **Anderer Schlüssel bei einem Kontakt** (N39): war schon immer gesperrt, steht jetzt deutlich im Chat und in der Liste.
 - **Warnung bei neuem Gerät** (N20.5, N40): meldet, wenn die ID mit einer Sicherung woanders geöffnet wurde. Zurückholen kann das alte Gerät sie nicht.
 - **Falsche Passwörter** (N36.5 bis N36.7): Auf Wunsch leert sich die App nach 10 oder 20 falschen Versuchen. Grenze: Das zählt die App selbst. Wer den
@@ -104,7 +129,7 @@ Prüfungen und Funktionen sind unverändert.
 ## Neu in Version 1.1.1: Nachbauen
 
 Jeder kann die veröffentlichte `index.html` selbst aus dem Quellcode bauen und vergleichen (siehe Abschnitt 6).
-Außerdem: Der Kundendienst ist mit seinem Fingerabdruck fest in der App eingetragen (N28), die Seite
+Außerdem: Der Support ist mit seinem Fingerabdruck fest in der App eingetragen (N28), die Seite
 „Was der Server sieht“ ist auf dem Stand von Server A und B, und ohne WebAssembly (iPhone-Blockierungsmodus)
 erklärt die App, warum sie nicht startet, statt mit einer Fehlermeldung abzubrechen.
 
@@ -113,7 +138,7 @@ erklärt die App, warum sie nicht startet, statt mit einer Fehlermeldung abzubre
 | Datei | Was sie belegt |
 |---|---|
 | `nachbauen.sh` | Baut die App aus dem Quellcode nach und vergleicht mit der veröffentlichten `index.html` („GLEICH“) |
-| `basis-1.25.txt`, `build_app.py`, `build_app11.py`, `build_app111.py`, `build_app12.py`, `app12.css`, `app12.js`, `schriften.json`, `build_app13.py`, `app13.css`, `app13.js`, `schriften13.json`, `build_app14.py`, `app14.css`, `app14.js`, `englisch14.json`, `build_app141.py`, `build_app15.py`, `app15.css`, `app15.js`, `build_app151.py`, `app151.css`, `app151.js`, `englisch151.json`, `build_app16.py`, `app16.css`, `app16.js`, `englisch16.json`, `englisch15.json`, `schriften15.json`, `hpke.js`, `gateway_oeffentlich.json` | Quellcode und Bau-Skripte dafür (nur Python, keine Pakete) |
+| `basis-1.25.txt`, `build_app.py`, `build_app11.py`, `build_app111.py`, `build_app12.py`, `app12.css`, `app12.js`, `schriften.json`, `build_app13.py`, `app13.css`, `app13.js`, `schriften13.json`, `build_app14.py`, `app14.css`, `app14.js`, `englisch14.json`, `build_app141.py`, `build_app15.py`, `app15.css`, `app15.js`, `build_app151.py`, `app151.css`, `app151.js`, `englisch151.json`, `build_app16.py`, `app16.css`, `app16.js`, `englisch16.json`, `build_app17.py`, `texte17.py`, `app17.css`, `app17.js`, `app17b.js`, `englisch17.json`, `englisch15.json`, `schriften15.json`, `hpke.js`, `gateway_oeffentlich.json` | Quellcode und Bau-Skripte dafür (nur Python, keine Pakete) |
 | `pruefsummen.md` | Prüfsumme (SHA-256) jeder veröffentlichten Version zum Vergleichen |
 | `signatur_pruefen.py` | Ob `index.html` wirklich vom Entwickler unterschrieben ist |
 | `schema.sql` | Der komplette Server: alle Tabellen, Funktionen und Rechte, ohne Daten |
@@ -127,7 +152,7 @@ erklärt die App, warum sie nicht startet, statt mit einer Fehlermeldung abzubre
 | `testserver.py`, `vermittler_lokal.mjs`, `umschlag.py` | Lokaler Nachbau von Server A und B für die Prüfungen; `umschlag.py` ist eine unabhängige Gegenseite mit pyhpke |
 | `kontrolle_echter_server.sql` | Abgleich: läuft auf dem echten Server genau dieser Code? |
 | `notify.ts` | Die Funktion für Benachrichtigungen (ohne Inhalt, ohne Absender) |
-| `app_nachweis.py` | Prüfungen an der echten App über den echten Server A und B gegen den echten Server-Code (N1 bis N41) |
+| `app_nachweis.py` | Prüfungen an der echten App über den echten Server A und B gegen den echten Server-Code (N1 bis N52) |
 | `gleichzeitig_nachweis.py` | 8 Prüfungen: Die Grenzen am Server halten auch bei vielen gleichzeitigen Anfragen, auch die Gesamtgrenze über alle Briefkästen (G1 bis G8) |
 | `update_nachweis.py` | 13 Prüfungen am Update-Schutz (U1 bis U13) und seine bekannte Lücke (Austausch von `sw.js`) |
 | `bericht_*.md`, `bericht_server.txt`, `bericht_gleichzeitig.txt` | Ergebnisse des letzten Laufs |
@@ -143,7 +168,7 @@ erklärt die App, warum sie nicht startet, statt mit einer Fehlermeldung abzubre
 | `olm_ids`, `olm_otks`, `pq_keys` | Öffentliche Schlüssel zum Verschlüsseln an diesen Nutzer |
 | `pin_vault` | Nur bei PIN-Entsperren: Prüfsummen von PIN und Gerät, verschlüsseltes Geheimnis |
 | `helper_slots` | Nur bei Notfall-Kontakten: Zufallskennung, Code des Besitzers, Prüfsumme des Notfall-Codes, wie viele nötig sind, falsche Versuche. Nicht, wer der Kontakt ist |
-| `helper_fired` | Nach dem Löschen durch Notfall-Kontakte: Zufallskennung und Geheimnis, damit sich das Handy leert. Ohne ID, wird nach frühestens 400 Tagen gelöscht |
+| `helper_fired` | Nach dem Löschen durch Notfall-Kontakte: Zufallskennung und Geheimnis, damit sich das Gerät leert. Ohne ID, wird nach frühestens 400 Tagen gelöscht |
 | `push_subs` | Benachrichtigungs-Adresse des Geräts, Code, Zeit der letzten Benachrichtigung, wie oft seit dem letzten Abholen geklingelt wurde |
 | `put_count` | Empfänger-Code, volle Stunde und zwei Zahlen: wie viele kleine und große Umschläge ankamen (Schutz gegen Missbrauch). Nichts zum Absender. Zahlen früherer Stunden werden beim nächsten Umschlag gelöscht |
 | `push_config` | Schlüssel des Servers für Benachrichtigungen, nur für den Server lesbar |
@@ -167,7 +192,7 @@ pip install cryptography
 python3 signatur_pruefen.py ../index.html ../index.sig ../sw.js
 ```
 
-Prüft dasselbe wie der Update-Schutz auf jedem Handy: Prüfsumme, Unterschrift mit einem der
+Prüft dasselbe wie der Update-Schutz auf jedem Gerät: Prüfsumme, Unterschrift mit einem der
 Schlüssel aus `sw.js`, Build-Nummer.
 
 ## 3. Server-Code prüfen
@@ -222,8 +247,8 @@ Was geprüft wird, unter anderem: Die sichtbare ID geht nie an den Server (N1). 
 eine Nachricht schicken (N2). Tauscht der Server Schlüssel aus, fällt das bei der Prüfung auf (N3).
 Kein Nachrichtentext im Netz oder auf dem Server, Umschläge mit vier festen Größen: Texte bis 500 Buchstaben sehen von außen gleich groß aus, bei längeren erkennt der Server die nächste Größe, nicht den Inhalt (N4). Ein bekannter
 Schlüssel wird nie ersetzt (N5). Selbstlöschen und Einmal-Fotos (N6). Nichts Lesbares auf dem
-Handy außer dem Nötigsten, auch nicht, mit wem man schreibt (N7). Einmal-Code-Anmeldung (N8). Keine Verbindung zu fremden
-Adressen (N9). Wichtige Änderungen fragen nach und bestätigen (N19). Sicherung der ID: ohne Code und Passwort wertlos, enthält keine Chats, meldet das alte Handy ab und geht nur einmal (N20). Englisch ändert keine Nachrichten (N21). Face ID und Fingerabdruck öffnen nur nach echter Prüfung durch das Gerät, das Passwort bleibt gültig (N22). Gedrückt gehaltene Aufnahmen werden nie ungewollt geschickt (N23). Server A bekommt nur verschlüsselte, gepolsterte Bytes, Server B nie eine Handy-Adresse, die IP-Prüfung warnt bei falscher Einrichtung, die wartende Abfrage spart Anfragen und Nachrichten kommen trotzdem schnell an (N26). Der Signaturschlüssel eines Kontakts (prüft Einmal- und Quanten-Schlüssel) steckt in Sicherheitsnummer, Prüfcodes und QR-Code: tauscht der Server ihn aus, fällt es beim Prüfen auf (N27). Der fest eingetragene Kundendienst-Fingerabdruck macht nur den echten Kundendienst geprüft (N28). Info-Text, Foto-Raster, Linie „Neue Nachrichten“ und eingebettete Schriften ohne fremden Server (N29). Notfall-Code löscht alles (N10). Fremde mit veränderter App können niemanden in Gruppen stecken, sich nicht „Kundendienst“ nennen und nicht sehen, wann ihre Nachricht geöffnet wurde; Einladungs- und Prüf-Links gehen nur nach Rückfrage (N11). Bearbeiten nur durch den Absender und nur 15 Minuten lang, erneut Gesendetes kommt nie doppelt an, Links öffnen erst nach Rückfrage, Entwürfe bleiben in ihrem Chat (N12). Stumm auf Zeit, Archiv, Merken und mehrere Fotos (N13). Kontakt-Profil, Vorschau und Fotos ansehen (N14). Videos kommen vollständig an, ohne Ort und Gerät aus dem Original (N15). „Schreibt gerade“ nur, wenn beide es wollen (N16). Umfragen und Gruppen-Admins (N17). Angriffe eines Kontakts oder Servers mit veränderter Software: eingeschleuster Code, gefälschte Uhrzeit, Bild-Bomben, falsche Antworten (N18). Update-Schutz gegen veränderte, fremd
+Gerät außer dem Nötigsten, auch nicht, mit wem man schreibt (N7). Einmal-Code-Anmeldung (N8). Keine Verbindung zu fremden
+Adressen (N9). Wichtige Änderungen fragen nach und bestätigen (N19). Sicherung der ID: ohne Code und Passwort wertlos, enthält keine Chats, meldet das alte Gerät ab und geht nur einmal (N20). Englisch ändert keine Nachrichten (N21). Face ID und Fingerabdruck öffnen nur nach echter Prüfung durch das Gerät, das Passwort bleibt gültig (N22). Gedrückt gehaltene Aufnahmen werden nie ungewollt geschickt (N23). Server A bekommt nur verschlüsselte, gepolsterte Bytes, Server B nie eine Geräte-Adresse, die IP-Prüfung warnt bei falscher Einrichtung, die wartende Abfrage spart Anfragen und Nachrichten kommen trotzdem schnell an (N26). Der Signaturschlüssel eines Kontakts (prüft Einmal- und Quanten-Schlüssel) steckt in Sicherheitsnummer, Prüfcodes und QR-Code: tauscht der Server ihn aus, fällt es beim Prüfen auf (N27). Der fest eingetragene Support-Fingerabdruck macht nur den echten Support geprüft (N28). Info-Text, Foto-Raster, Linie „Neue Nachrichten“ und eingebettete Schriften ohne fremden Server (N29). Notfall-Code löscht alles (N10). Fremde mit veränderter App können niemanden in Gruppen stecken, sich nicht „Support“ nennen und nicht sehen, wann ihre Nachricht geöffnet wurde; Einladungs- und Prüf-Links gehen nur nach Rückfrage (N11). Bearbeiten nur durch den Absender und nur 15 Minuten lang, erneut Gesendetes kommt nie doppelt an, Links öffnen erst nach Rückfrage, Entwürfe bleiben in ihrem Chat (N12). Stumm auf Zeit, Archiv, Merken und mehrere Fotos (N13). Kontakt-Profil, Vorschau und Fotos ansehen (N14). Videos kommen vollständig an, ohne Ort und Gerät aus dem Original (N15). „Schreibt gerade“ nur, wenn beide es wollen (N16). Umfragen und Gruppen-Admins (N17). Angriffe eines Kontakts oder Servers mit veränderter Software: eingeschleuster Code, gefälschte Uhrzeit, Bild-Bomben, falsche Antworten (N18). Update-Schutz gegen veränderte, fremd
 unterschriebene, unsignierte und ältere Versionen (U1 bis U6), auch auf einem neuen Gerät oder nach gelöschtem Speicher: dann Sperrseite statt App (U7 bis U9). Große Warnung, wenn `sw.js` ausgetauscht wird (U10). Nebenseiten wie `datenschutz.html` dürfen keine Skripte ausführen, und die gespeicherte App wird bei jedem Start mit der Unterschrift geprüft (U11 bis U13).
 
 ## 5. Für den Betreiber: echten Server abgleichen
@@ -254,8 +279,8 @@ erst danach die neue `sw.js` hochladen.
 - Die Server-Tests laufen auf einer Kopie aus `schema.sql`. Ob der echte Server genau diesen Code ausführt, zeigt nur `kontrolle_echter_server.sql`.
 - Ob bei Cloudflare und Supabase genau `vermittler.js`, `gateway.ts` und `notify.ts` laufen, kann von außen niemand prüfen, nur der Betreiber mit seinem Login. Die App prüft aber bei jedem Start, dass Server B ihre IP nicht sieht, und Server A bekommt nur verschlüsselte Bytes (N26).
 - Im Blockierungsmodus des iPhones läuft die Web-App nicht (kein WebAssembly). Sie sagt das, mehr kann sie nicht tun.
-- Metadaten: Der Server sieht, an welchen Empfänger-Code wann ein Umschlag welcher Größenstufe geht. Seit Version 1.1 sieht Server B keine IP-Adresse mehr, Server A sieht sie, aber keinen Inhalt. Beide betreibt derzeit derselbe Betreiber: Gegen den Betreiber selbst schützt die Trennung nur, solange er die Protokolle beider Seiten nicht zusammenführt; gegen Angreifer, Datenlecks und Anfragen an nur einen Anbieter schützt sie. Wer beide Seiten gleichzeitig beobachtet, kann über die Uhrzeit raten (kleine zufällige Verzögerung und Tarn-Nachrichten erschweren das). Was Cloudflare und Supabase selbst protokollieren, lässt sich hier nicht belegen. Beim Öffnen lädt das Handy die App von GitHub; GitHub sieht also, dass eine IP die App nutzt, aber keine ID. Benachrichtigungen laufen über Apple und Google, ohne Inhalt und Absender.
-- Ein entsperrtes Handy, Schadsoftware oder Browser-Erweiterungen können mitlesen. Bildschirmfotos lassen sich nicht verhindern, auch nicht bei Einmal-Fotos.
+- Metadaten: Der Server sieht, an welchen Empfänger-Code wann ein Umschlag welcher Größenstufe geht. Seit Version 1.1 sieht Server B keine IP-Adresse mehr, Server A sieht sie, aber keinen Inhalt. Beide betreibt derzeit derselbe Betreiber: Gegen den Betreiber selbst schützt die Trennung nur, solange er die Protokolle beider Seiten nicht zusammenführt; gegen Angreifer, Datenlecks und Anfragen an nur einen Anbieter schützt sie. Wer beide Seiten gleichzeitig beobachtet, kann über die Uhrzeit raten (kleine zufällige Verzögerung und Tarn-Nachrichten erschweren das). Was Cloudflare und Supabase selbst protokollieren, lässt sich hier nicht belegen. Beim Öffnen lädt das Gerät die App von GitHub; GitHub sieht also, dass eine IP die App nutzt, aber keine ID. Benachrichtigungen laufen über Apple und Google, ohne Inhalt und Absender.
+- Ein entsperrtes Gerät, Schadsoftware oder Browser-Erweiterungen können mitlesen. Bildschirmfotos lassen sich nicht verhindern, auch nicht bei Einmal-Fotos.
 - Die App liegt direkt unter `onemessagesecretmain.github.io` (eigenes Konto, nur dieses eine Repository). Damit laufen alle Seiten dieser Adresse durch den Update-Schutz; Nebenseiten bekommen keine Skripte. Wer das GitHub-Konto übernimmt, kann aber `sw.js` selbst austauschen (siehe unten).
 - Große Umschläge (Fotos) können weiter blockiert werden, wenn jemand den Server über viele Adressen füllt. Textnachrichten gehen dann trotzdem bis zur Gesamtgrenze.
 - Der Update-Schutz prüft nur `index.html`, nicht `sw.js` selbst. Wer das GitHub-Konto übernimmt und `sw.js` ohne Schlüssel hochlädt, bringt eine veränderte App beim zweiten Neuladen zum Laufen (nachgestellt, Hinweis in `bericht_update.md`). Ab Version 1.14.2 warnt die geprüfte App vorher groß davor (U10), verhindern kann sie es nicht. Beim allerersten Öffnen vertraut man außerdem einmal der Datei auf GitHub. Ganz schließen lässt sich das erst mit der Store-App.

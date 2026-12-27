@@ -19,7 +19,7 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HIER, ".."))
 SCHEMA = os.path.join(HIER, "schema.sql")
 PORT = 8799
-PW = "geheim123"
+PW = "Regen-Birne-42"
 ERG = []          # (Nr, Aussage, ok, Info)
 NETZ = []         # alle Anfragen: (Browser, URL, Inhalt)
 HINWEISE = []     # Beobachtungen ohne Bewertung
@@ -148,7 +148,7 @@ with sync_playwright() as pw:
     ca, A = browser(b, "A"); cb, B = browser(b, "B")
     ida = anlegen(A); idb = anlegen(B)
     print("Angelegt: A =", ida, " B =", idb, flush=True)
-    pruef("N25.1", "Kundendienst: alle eingetragenen IDs gelten als offizieller Kundendienst, andere nicht; der Knopf ist nur da, wenn es einen gibt",
+    pruef("N25.1", "Support: alle eingetragenen IDs gelten als offizieller Support, andere nicht; der Knopf ist nur da, wenn es einen gibt",
           A.evaluate("SUPPORT_IDS.every(isSup)&&!isSup('ABCDEFGH')&&!isSup('')&&(SUPPORT_IDS.length>0)===!document.getElementById('support').hidden"))
 
     # ---------- N1 Server kennt keine sichtbare ID ----------
@@ -179,7 +179,7 @@ with sync_playwright() as pw:
     B.evaluate("chat(%r)" % ida); B.wait_for_timeout(1500)
     tb = " ".join(blasen(B))
     pruef("N2.1", "Ein Fremder kann genau eine Text-Nachricht schicken", erste in tb)
-    pruef("N2.2", "Eine zweite Nachricht an einen ungeprüften Kontakt wird nicht verschickt",
+    pruef("N2.2", "Eine zweite Nachricht an einen unverifizierten Kontakt wird nicht verschickt",
           zweite not in tb and nachher == vorher, f"Umschläge vorher {vorher}, nachher {nachher}")
 
     # ---------- N3 Mittelsmann: Server tauscht Schlüssel aus, bevor C den Kontakt hinzufügt ----------
@@ -196,19 +196,19 @@ with sync_playwright() as pw:
     db("update public.users set public_key=%s where id=%s", echt_b, sid_b)
     db("update public.olm_ids set ik=%s, sk=%s where user_id=%s", echt_olm[0], echt_olm[1], sid_b)
     try: gegenseitig_pruefen(C, B, idc, idb)
-    except Exception as e: print("  (Prüfen:", e, ")")
+    except Exception as e: print("  (Verifizieren:", e, ")")
     B.wait_for_timeout(4000); C.wait_for_timeout(1000)
     c_gruen = C.evaluate("!!((me.verified||{})[%r])" % idb); b_gruen = B.evaluate("!!((me.verified||{})[%r])" % idc)
-    pruef("N3.1", "Tauscht der Server beim ersten Kontakt einen Schlüssel aus, schlägt die Prüfung fehl (kein Grün)",
+    pruef("N3.1", "Tauscht der Server beim ersten Kontakt einen Schlüssel aus, schlägt die Verifizierung fehl (kein Grün)",
           hat_falschen and not c_gruen and not b_gruen, f"C hat Angreifer-Schlüssel: {hat_falschen}, C grün: {c_gruen}, B grün: {b_gruen}")
     C.evaluate("chat(%r)" % idb); C.wait_for_timeout(800)
-    pruef("N3.2", "Ohne bestandene Prüfung bleibt das Schreiben gesperrt (nach der ersten Nachricht)",
+    pruef("N3.2", "Ohne bestandene Verifizierung bleibt das Schreiben gesperrt (nach der ersten Nachricht)",
           C.evaluate("!canWrite(open,%r)" % idb))
 
     # ---------- N4 Gegenseitige Prüfung und Verschlüsselung ----------
     gegenseitig_pruefen(A, B, ida, idb)
     ok = warte(A, "(me.vby||{})[%r]&&(me.verified||{})[%r]" % (idb, idb), 30) and warte(B, "(me.vby||{})[%r]&&(me.verified||{})[%r]" % (ida, ida), 30)
-    pruef("N4.1", "Mit dem echten Code (QR beim Treffen) sind beide Seiten geprüft", ok)
+    pruef("N4.1", "Mit dem echten Code (QR beim Treffen) sind beide Seiten verifiziert", ok)
     A.evaluate("chat(%r)" % idb); A.wait_for_timeout(800); B.evaluate("chat(%r)" % ida); B.wait_for_timeout(800)
     geheim = "GEHEIM-" + secrets.token_hex(6)
     kurz_vorher = len(NETZ)
@@ -239,12 +239,12 @@ with sync_playwright() as pw:
     sag(A, nach_tausch)
     bekommen = warte(B, "[...document.querySelectorAll('#msgs .msg')].some(m=>m.innerText.includes(%r))" % nach_tausch, 30)
     nachher_k = A.evaluate("JSON.stringify([me.contacts[%r],(me.olmc||{})[%r]])" % (idb, idb))
-    pruef("N5.1", "Tauscht der Server später den Schlüssel eines geprüften Kontakts, benutzt die App weiter den alten",
+    pruef("N5.1", "Tauscht der Server später den Schlüssel eines verifizierten Kontakts, benutzt die App weiter den alten",
           vorher_k == nachher_k and bekommen)
     db("update public.users set public_key=%s where id=%s", echt_b, sid_b)
     db("update public.olm_ids set ik=%s, sk=%s where user_id=%s", echt_olm[0], echt_olm[1], sid_b)
     A.evaluate("me.verified={...me.verified,[%r]:'0000'};gate()" % idb); A.evaluate("chat(%r)" % idb); A.wait_for_timeout(1200)
-    pruef("N5.2", "Passt der Schlüssel nicht mehr zur Prüfung, sperrt die App das Schreiben (simuliert)",
+    pruef("N5.2", "Passt der Schlüssel nicht mehr zur Verifizierung, sperrt die App das Schreiben (simuliert)",
           A.evaluate("!canWrite(open,%r)" % idb) and A.is_visible("#vbar"))
     # Prüfung wiederherstellen: erneut per QR
     gegenseitig_pruefen(A, B, ida, idb); warte(A, "(me.verified||{})[%r]&&canWrite(open,%r)" % (idb, idb), 30)
@@ -258,7 +258,7 @@ with sync_playwright() as pw:
     B.wait_for_timeout(26000)
     weg_a = A.evaluate("chatMsgs(open.id).then(l=>!l.some(r=>(r.text||'').includes(%r)))" % weg)
     weg_b = B.evaluate("chatMsgs(open.id).then(l=>!l.some(r=>(r.text||'').includes(%r)))" % weg)
-    pruef("N6.1", "Selbstlöschende Nachricht verschwindet nach der Zeit auf beiden Handys", da_b and weg_a and weg_b)
+    pruef("N6.1", "Selbstlöschende Nachricht verschwindet nach der Zeit auf beiden Geräten", da_b and weg_a and weg_b)
     A.evaluate("onceNext=true")
     A.evaluate("""(async()=>{const c=document.createElement('canvas');c.width=300;c.height=200;const g=c.getContext('2d');g.fillStyle='#3a7';g.fillRect(0,0,300,200);
       const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.8));const f=new File([b],'x.jpg',{type:'image/jpeg'});const dt=new DataTransfer();dt.items.add(f);$('file').files=dt.files;await $('file').onchange()})()""")
@@ -274,17 +274,17 @@ with sync_playwright() as pw:
     # ---------- N7 Speicher auf dem Handy ----------
     A.evaluate("flushSave()"); B.evaluate("flushSave()"); A.wait_for_timeout(500)
     dump_a = A.evaluate(GERAET_DUMP); dump_b = B.evaluate(GERAET_DUMP)
-    pruef("N7.1", "Nachrichten liegen auf dem Handy nicht im Klartext (Speicher und Datenbank durchsucht)",
+    pruef("N7.1", "Nachrichten liegen auf dem Gerät nicht im Klartext (Speicher und Datenbank durchsucht)",
           not kommt_vor(dump_a, geheim) and not kommt_vor(dump_b, geheim))
-    pruef("N7.2", "Das Passwort liegt nirgends auf dem Handy", PW not in dump_a and PW not in dump_b)
+    pruef("N7.2", "Das Passwort liegt nirgends auf dem Gerät", PW not in dump_a and PW not in dump_b)
     aussen = A.evaluate("Object.keys(JSON.parse(localStorage.getItem(STORE)))")
     erlaubt = set(A.evaluate("[...PLAIN]")) | {"vault"}
     pruef("N7.3", "Unverschlüsselt sind nur Felder für Sperrbildschirm und Aussehen, alles andere im Tresor",
           set(aussen) <= erlaubt and "vault" in aussen and "contacts" not in aussen, "offen: " + ", ".join(sorted(aussen)))
-    pruef("N7.4", "Kein privater Schlüssel im Klartext auf dem Handy (kein JWK-Feld d)", '"d":"' not in dump_a and '"d":"' not in dump_b)
+    pruef("N7.4", "Kein privater Schlüssel im Klartext auf dem Gerät (kein JWK-Feld d)", '"d":"' not in dump_a and '"d":"' not in dump_b)
     pruef("N7.5", "Passwort-Schlüssel mit Argon2id (64 MiB, 3 Durchgänge)",
           A.evaluate("me.kdf==='a2'&&/argon2id\\(\\{[^}]*iterations:3,memorySize:65536/.test(pwKey.toString())"))
-    pruef("N7.6", "Auf dem Handy steht nirgends lesbar, mit wem man schreibt (keine Kontakt-ID in Speicher oder Nachrichten-Datenbank)",
+    pruef("N7.6", "Auf dem Gerät steht nirgends lesbar, mit wem man schreibt (keine Kontakt-ID in Speicher oder Nachrichten-Datenbank)",
           idb not in dump_a and ida not in dump_b and A.evaluate("tx('msgs','readonly',o=>o.getAllKeys()).then(k=>k.length>0&&k.every(x=>x.startsWith('#')))"))
 
     # ---------- N8 Anmeldung ----------
@@ -305,16 +305,16 @@ with sync_playwright() as pw:
           O.evaluate("chatMsgs(%r).then(l=>l[0].readSent&&!!l[0].end)" % idf) and not F.evaluate(stand))
     O.evaluate("home()")
     F.evaluate("""(async()=>{const p=await pair(%r),k=await keyInfo(%r,p.sid);me.tofu={...me.tofu,[%r]:k.fp};window.P=p;
-      const g=randomId();window.G=g;me.groups={...me.groups,[g]:{name:'Kundendienst One Message',members:[me.id,%r]}};
+      const g=randomId();window.G=g;me.groups={...me.groups,[g]:{name:'Support One Message',members:[me.id,%r]}};
       for(let i=1;i<=4;i++){const u=randomId();await send(P,groupHead(g,u)+'SPAM-'+i,false,{u,s:Date.now()})}
       await send(P,PROFILE+JSON.stringify({n:'Kund\u0435nd1enst',p:'',q:{k:me.pq.pk,a:me.pq.at}}),true)})()""" % (ido, ido, ido, ido))
     O.wait_for_timeout(9000); sid_o = O.evaluate("mySid")
     angekommen = not db("select 1 from public.inbox where box=%s", sid_o)
     pruef("N11.2", "Ein Fremder kann niemanden in eine Gruppe stecken und so die Grenze von einer Nachricht umgehen",
           angekommen and O.evaluate("Object.keys(me.groups||{}).length===0&&tx('msgs','readonly',o=>o.count()).then(n=>n===1)"))
-    pruef("N11.3", "Ein Fremder kann sich nicht „Kundendienst“ nennen, auch nicht mit ähnlichen Zeichen; normale Namen gehen",
-          O.evaluate("who(%r)===%r" % (idf, idf)) and O.evaluate("['Kundendienst','KUNDEN DIENST','Kund3nd1enst','0ne Message','Support'].every(reservedName)&&['Lena','Klaus Dienst','Simone','Olaf 2','Мария'].every(x=>!reservedName(x)&&safeName(x)===x)"))
-    pruef("N11.4", "Quantenschutz gilt erst als bestätigt, wenn der Kontakt geprüft ist", O.evaluate("!!(me.pqa||{})[%r]&&pqState(%r)==='srv'" % (idf, idf)))
+    pruef("N11.3", "Ein Fremder kann sich nicht „Support“ nennen, auch nicht mit ähnlichen Zeichen; normale Namen gehen",
+          O.evaluate("who(%r)===%r" % (idf, idf)) and O.evaluate("['Support','KUNDEN DIENST','Kund3nd1enst','0ne Message','Support','Offizieller Support','Support-Team','Technischer Support'].every(reservedName)&&['Lena','Klaus Dienst','Simone','Olaf 2','Мария'].every(x=>!reservedName(x)&&safeName(x)===x)"))
+    pruef("N11.4", "Quantenschutz gilt erst als bestätigt, wenn der Kontakt verifiziert ist", O.evaluate("!!(me.pqa||{})[%r]&&pqState(%r)==='srv'" % (idf, idf)))
 
     # Einladungslink
     link = F.evaluate("inviteUrl(G)")
@@ -337,7 +337,7 @@ with sync_playwright() as pw:
           frage and idf in text and not O.evaluate("!!(me.verified||{})[%r]" % idf) and O.evaluate("!!me.pending[%r]" % idf))
     frage = mit_link(O, F.evaluate("makeVLink(open)")); O.click("#cfok")
     gruen = warte(O, "!!(me.verified||{})[%r]" % idf, 30) and warte(F, "!!(me.verified||{})[%r]" % ido, 30)
-    pruef("N11.8", "Nach der Zustimmung prüft der Link beide Seiten; erst jetzt geht die zurückgehaltene Quittung raus",
+    pruef("N11.8", "Nach der Zustimmung verifiziert der Link beide Seiten; erst jetzt geht die zurückgehaltene Quittung raus",
           frage and gruen and warte(F, stand, 30))
 
     # Treffen-QR läuft ab
@@ -397,7 +397,7 @@ with sync_playwright() as pw:
     A.evaluate("$('text').focus()"); A.fill("#text", "Nur für B gedacht"); A.evaluate("home()"); A.evaluate("tab('chats')"); A.wait_for_timeout(800); liste = A.inner_text("#home")
     A.evaluate("chat(%r)" % ANDERER); A.wait_for_timeout(800); fremd_feld = A.input_value("#text"); A.evaluate("chat(%r)" % idb); A.wait_for_timeout(800)
     zurueck = A.input_value("#text"); A.evaluate("flushSave()"); A.wait_for_timeout(500); roh = A.evaluate("JSON.stringify(localStorage)")
-    pruef("N12.6", "Ein angefangener Text bleibt in seinem Chat, landet nie in einem anderen und liegt nur verschlüsselt auf dem Handy",
+    pruef("N12.6", "Ein angefangener Text bleibt in seinem Chat, landet nie in einem anderen und liegt nur verschlüsselt auf dem Gerät",
           zurueck == "Nur für B gedacht" and fremd_feld == "" and "Entwurf" in liste and "Nur für B" not in roh,
           f"zurück: {zurueck!r}, anderer Chat: {fremd_feld!r}, Liste: {liste[:300]!r}, Klartext im Speicher: {'Nur für B' in roh}")
     A.evaluate("$('text').value='Erste'"); A.evaluate("$('send').requestSubmit()"); A.fill("#text", "Schon die nächste"); A.wait_for_timeout(3000)
@@ -427,7 +427,7 @@ with sync_playwright() as pw:
     A.evaluate("selected=[...open.bubbles.values()].find(e=>e.rec.text==='Ins Archiv geschrieben');$('starbtn').onclick()"); A.wait_for_timeout(800)
     stern = A.evaluate("!!document.querySelector('#msgs .star')"); senden = [x for x in NETZ[n0:] if x[0] == "A" and x[1].endswith("/inbox_put2")]
     A.evaluate("home()"); A.evaluate("tab('settings')"); A.evaluate("page('stars')"); warte(A, "$('starlist').children.length===1"); liste = A.inner_text("#starlist"); A.click("#starlist .hitrow"); A.wait_for_timeout(1200)
-    pruef("N13.4", "Merken bleibt auf dem Handy: nichts geht an den Kontakt, die Nachricht ist unter „Gemerkt“ und lässt sich öffnen",
+    pruef("N13.4", "Merken bleibt auf dem Gerät: nichts geht an den Kontakt, die Nachricht ist unter „Gemerkt“ und lässt sich öffnen",
           stern and not senden and "Ins Archiv" in liste and A.evaluate("!!open&&open.id===%r" % idb), f"Stern {stern}, gesendet {len(senden)}, Liste {liste!r}")
     B.evaluate("home()"); B.evaluate("chat(%r)" % ida); B.wait_for_timeout(1200); b0 = B.evaluate("document.querySelectorAll('#msgs .msg.pic').length")
     A.evaluate("""(async()=>{const d=new DataTransfer();for(const f of ['#c33','#3c3','#33c']){const c=document.createElement('canvas');c.width=400;c.height=300;const g=c.getContext('2d');g.fillStyle=f;g.fillRect(0,0,400,300);
@@ -438,10 +438,10 @@ with sync_playwright() as pw:
 
     # ---------- N14 Kontakt-Profil, Vorschau der Darstellung, Fotos ansehen ----------
     A.evaluate("home()"); A.evaluate("chat(%r)" % idb); A.wait_for_timeout(1200); A.evaluate("info(true)"); A.wait_for_timeout(600)
-    zu = not A.is_visible("#secbox"); A.click("#kvtrust"); A.wait_for_timeout(300); auf = A.is_visible("#secsum") and "Geprüft" in A.inner_text("#kvtrust")
+    zu = not A.is_visible("#secbox"); A.click("#kvtrust"); A.wait_for_timeout(300); auf = A.is_visible("#secsum") and "Verifiziert" in A.inner_text("#kvtrust")
     A.evaluate("addContact(%r)" % idg); A.evaluate("chat(%r)" % idg); A.wait_for_timeout(1500); A.evaluate("info(true)"); A.wait_for_timeout(600)
-    pruef("N14.1", "Kontakt-Profil: Geprüfte Kontakte zeigen eine ruhige Zeile, bei ungeprüften sind die Prüf-Schritte sofort offen",
-          zu and auf and A.is_visible("#vqrshow") and "Nicht geprüft" in A.inner_text("#kvtrust"))
+    pruef("N14.1", "Kontakt-Profil: Verifizierte Kontakte zeigen eine ruhige Zeile, bei unverifizierten sind die Prüf-Schritte sofort offen",
+          zu and auf and A.is_visible("#vqrshow") and "Nicht verifiziert" in A.inner_text("#kvtrust"))
     A.evaluate("home()"); A.evaluate("tab('settings')"); A.evaluate("page('look')"); A.wait_for_timeout(400); f1 = A.evaluate("getComputedStyle(document.querySelector('#lpb .r')).backgroundImage+getComputedStyle(document.querySelector('#lpb .r')).backgroundColor")
     A.evaluate("me.accent='violet';save();look()"); A.wait_for_timeout(300); f2 = A.evaluate("getComputedStyle(document.querySelector('#lpb .r')).backgroundImage+getComputedStyle(document.querySelector('#lpb .r')).backgroundColor")
     A.evaluate("me.accent='green';save();look()"); pruef("N14.2", "Die Vorschau in Darstellung ändert sich sofort mit", f1 != f2)
@@ -450,7 +450,7 @@ with sync_playwright() as pw:
     def ziehen(x1, y1, x2, y2):
         A.mouse.move(x1, y1); A.mouse.down(); A.mouse.move((x1 + x2) / 2, (y1 + y2) / 2, steps=4); A.mouse.move(x2, y2, steps=4); A.mouse.up(); A.wait_for_timeout(400)
     ziehen(80, 420, 330, 430); s2 = A.evaluate("galImg.src"); A.mouse.dblclick(200, 420); A.wait_for_timeout(500); gross = A.evaluate("gal.z"); A.mouse.dblclick(200, 420); A.wait_for_timeout(500)
-    n0 = len(NETZ); A.click("#galsave"); A.wait_for_timeout(300); warnt = "unverschlüsselt" in A.inner_text("#cftext")
+    n0 = len(NETZ); A.click("#galsave"); A.wait_for_timeout(300); warnt = "nicht geschützt" in A.inner_text("#cftext")
     with A.expect_download() as dl: A.click("#cfok")
     name = dl.value.suggested_filename; ziehen(200, 300, 205, 560)
     pruef("N14.3", "Fotos: wischen, zoomen und durch Ziehen schließen geht; Speichern warnt vorher, und der Dateiname verrät nichts",
@@ -564,7 +564,7 @@ with sync_playwright() as pw:
     pruef("N9.2", "Die Sicherheitsregel der Seite (CSP) blockiert Verbindungen zu fremden Adressen", blockiert)
 
     # ---------- N19 Name beim Anlegen, Anfrage, Bestätigungen ----------
-    _, P = browser(b, "P"); P.goto(URL); P.click("#start"); P.fill("#newname", "Kundendienst"); P.click("#sugo"); P.wait_for_timeout(700)
+    _, P = browser(b, "P"); P.goto(URL); P.click("#start"); P.fill("#newname", "Support"); P.click("#sugo"); P.wait_for_timeout(700)
     nein = not P.is_visible("#home") and "reserviert" in P.inner_text("#error")
     P.fill("#newname", "Pia"); P.click("#sugo"); P.fill("#pin1", PW); P.fill("#pin2", PW); P.click("#create .main"); P.wait_for_selector("#home:not([hidden])", timeout=90000); idp = P.evaluate("me.id")
     hallo = P.inner_text("#wtitle"); P.click("#wgo"); P.click("#rgx16")
@@ -576,7 +576,7 @@ with sync_playwright() as pw:
     A.click("#reqok"); A.wait_for_timeout(500); haken = A.evaluate("$('toast').classList.contains('ok')")
     P.evaluate("home()"); P.evaluate("tab('settings')"); P.evaluate("page('security')")
     P.evaluate("(()=>{const x=document.querySelector('[data-sel=lockAfter]');x.value='-1';x.onchange()})()"); P.wait_for_timeout(400)
-    fragt = P.is_visible("#confirm"); P.click("#cfno"); P.wait_for_timeout(300); bleibt = P.evaluate("setting('lockAfter')") != "-1" and P.evaluate("document.querySelector('[data-sel=lockAfter]').value") != "-1"
+    fragt = P.is_visible("#pwf17"); P.evaluate("fensterZu14()"); P.wait_for_timeout(300); bleibt = P.evaluate("setting('lockAfter')") != "-1" and P.evaluate("document.querySelector('[data-sel=lockAfter]').value") != "-1"
     P.evaluate("page('konto')"); P.fill("#pwold", PW) if P.is_visible("#pwold") else P.evaluate("$('pwold').value=%r" % PW)
     P.evaluate("$('pw1').value='neues-Passwort-7';$('pw2').value='neues-Passwort-7';$('pwform').requestSubmit()"); P.wait_for_timeout(600); P.click("#cfok")
     neu = warte(P, "$('toast').classList.contains('ok')&&$('toast').innerText.includes('Passwort geändert')", 20)
@@ -605,22 +605,22 @@ with sync_playwright() as pw:
     _, Q = browser(b, "Q"); holen(Q, "AAAA-AAAA-AAAA-AAAA"); falsch = "passt nicht" in Q.inner_text("#error") and Q.evaluate("!localStorage.getItem(STORE)")
     Q.fill("#mvcode", code); Q.click("#mvgo"); Q.wait_for_timeout(3500); Q.fill("#pin", "neues-Passwort-7"); Q.click("#unlock .main"); Q.wait_for_selector("#home:not([hidden])", timeout=60000)
     da = warte(Q, "!me.rs&&!me.heal", 90)
-    pruef("N20.2", "Ohne richtigen Code geht nichts. Mit Datei, Code und Passwort sind ID, Name, Kontakte und Prüfungen wieder da",
+    pruef("N20.2", "Ohne richtigen Code geht nichts. Mit Datei, Code und Passwort sind ID, Name, Kontakte und Verifizierungen wieder da",
           falsch and da and Q.evaluate("me.id") == idp and Q.evaluate("me.profile.n") == "Pia" and Q.evaluate("trustLoose(%r)" % ida), f"{falsch} {da}")
-    A.evaluate("chat(%r)" % idp); A.wait_for_timeout(1500); sag(A, "An das neue Handy"); hin = warte(Q, "chatMsgs(%r).then(l=>l.some(r=>r.text==='An das neue Handy'))" % ida)
-    Q.evaluate("chat(%r)" % ida); Q.wait_for_timeout(800); sag(Q, "Vom neuen Handy"); her = warte(A, "chatMsgs(%r).then(l=>l.some(r=>r.text==='Vom neuen Handy'))" % idp)
+    A.evaluate("chat(%r)" % idp); A.wait_for_timeout(1500); sag(A, "An das neue Gerät"); hin = warte(Q, "chatMsgs(%r).then(l=>l.some(r=>r.text==='An das neue Gerät'))" % ida)
+    Q.evaluate("chat(%r)" % ida); Q.wait_for_timeout(800); sag(Q, "Vom neuen Gerät"); her = warte(A, "chatMsgs(%r).then(l=>l.some(r=>r.text==='Vom neuen Gerät'))" % idp)
     raus = "Anmeldung" in P.evaluate("api('inbox_take',auth()).then(()=>'geht noch',e=>e.message)")
-    pruef("N20.3", "Danach schreiben beide normal weiter, ohne neue Prüfung, und das alte Handy ist abgemeldet", hin and her and raus and A.evaluate("trustLoose(%r)" % idp), f"{hin} {her} {raus}")
+    pruef("N20.3", "Danach schreiben beide normal weiter, ohne neue Verifizierung, und das alte Gerät ist abgemeldet", hin and her and raus and A.evaluate("trustLoose(%r)" % idp), f"{hin} {her} {raus}")
     P.evaluate("home();me.newDevWarn=true;api('inbox_take',auth()).catch(()=>{})"); ng = warte(P, "$('fen14').innerText.includes('auf einem neuen Gerät')", 60); P.locator("#fen14 .nkz16").click(); P.evaluate("api('inbox_take',auth()).catch(()=>{})"); P.wait_for_timeout(9000); ng2 = P.evaluate("$('fen14').hidden")
     Q.evaluate("me.newDevWarn=true;goneCheck()"); Q.wait_for_timeout(6000); ng3 = Q.evaluate("$('fen14').hidden&&!me.ngAt")
-    pruef("N20.5", "Warnung bei neuem Gerät: Das alte Handy meldet, dass die ID woanders geöffnet wurde, aber nur einmal. Das neue Handy meldet nichts", ng and ng2 and ng3, f"{ng} {ng2} {ng3}")
+    pruef("N20.5", "Warnung bei neuem Gerät: Das alte Gerät meldet, dass die ID woanders geöffnet wurde, aber nur einmal. Das neue Gerät meldet nichts", ng and ng2 and ng3, f"{ng} {ng2} {ng3}")
     _, R = browser(b, "R"); holen(R, code); R.fill("#pin", "neues-Passwort-7"); R.click("#unlock .main"); R.wait_for_selector("#home:not([hidden])", timeout=60000)
     # Version 1.1: Das Durchprobieren der alten Kette stößt an die echte Anmelde-Grenze (60 in 10 Minuten pro Adresse).
     # Wie im echten Leben später aus einem anderen Netz weiter: neue Test-Adresse für R.
     warte(R, "!authP", 120); IPS["R"] = "10.11.1.99"
     R.evaluate("(()=>{me.rs.j=129;reauth().catch(()=>{})})()"); tot = warte(R, "!!(me.rs&&me.rs.dead)", 40)
     qok = Q.evaluate("api('inbox_take',auth()).then(()=>true,e=>e.message)")
-    pruef("N20.4", "Dieselbe Sicherung ein zweites Mal: Sie wird abgelehnt und stört das neue Handy nicht", tot and qok is True, f"{tot} {qok} {R.evaluate('JSON.stringify(me.rs||null)')[:200]}")
+    pruef("N20.4", "Dieselbe Sicherung ein zweites Mal: Sie wird abgelehnt und stört das neue Gerät nicht", tot and qok is True, f"{tot} {qok} {R.evaluate('JSON.stringify(me.rs||null)')[:200]}")
     os.remove(pfad)
 
     # ---------- N21 Sprache ----------
@@ -647,7 +647,7 @@ with sync_playwright() as pw:
     F.evaluate("me.bio={...me.bio,box:me.bio.box.replace(/^.{6}/,'AAAAAA')};save()"); F.reload(); F.wait_for_timeout(1200); F.click("#biobtn"); F.wait_for_timeout(2500); zu2 = F.is_visible("#lock")
     F.fill("#pin", PW); F.click("#unlock .main"); F.wait_for_selector("#home:not([hidden])", timeout=60000)
     weg = F.evaluate("(async()=>{const c=newCode(16);await makeBackup(c);return SAVE_OFF.has('bio')})()")
-    pruef("N22.2", "Abgelehnte Prüfung oder veränderter Umschlag: Die App bleibt zu, das Passwort geht weiter. In die Sicherung kommt der Umschlag nicht", zu1 and zu2 and weg, f"{zu1} {zu2} {weg}")
+    pruef("N22.2", "Abgelehnte Verifizierung oder veränderter Umschlag: Die App bleibt zu, das Passwort geht weiter. In die Sicherung kommt der Umschlag nicht", zu1 and zu2 and weg, f"{zu1} {zu2} {weg}")
 
     # ---------- N26 Version 1.1: Server A und B ----------
     sids = [r[0] for r in db("select id from public.users")]
@@ -655,7 +655,7 @@ with sync_playwright() as pw:
     pruef("N26.1", "Server A bekommt von der App nur verschlüsselte, gepolsterte Bytes: keine ID, kein Server-Code, keine Funktion, feste Größen",
           ROH and not any(x.encode() in r for _, r in ROH for x in [ida, idb, "inbox_put2", "p_env", "p_token"] + sids)
           and all(len(r) in groessen_ok or (len(r) - 55) % 262144 == 0 for _, r in ROH), f"{len(ROH)} Anfragen")
-    pruef("N26.2", "Server B hat während des ganzen Tests keine einzige Handy-Adresse gesehen (nicht in Kopfzeilen, nicht im Inhalt)",
+    pruef("N26.2", "Server B hat während des ganzen Tests keine einzige Geräte-Adresse gesehen (nicht in Kopfzeilen, nicht im Inhalt)",
           IPS and not any(ip in json.dumps(k) or ip.encode() in bd for _, k, bd in testserver.LOG for ip in IPS.values()), str(IPS))
     pruef("N26.3", "IP-Prüfung beim Start: läuft automatisch, und bei richtiger Einrichtung erscheint keine Warnung",
           any(x[1].endswith("/gateway/herkunft") for x in NETZ) and A.evaluate("ipChecked&&!document.getElementById('ipwarn')"))
@@ -688,11 +688,11 @@ with sync_playwright() as pw:
       const b=await keyInfo(%r,sid),qb=await keyFp(keyStrOf(%r,me.olmc[%r]));
       me.olmc={...me.olmc,[%r]:JSON.parse(k0)};
       return a.fp!==b.fp&&a.inn!==b.inn&&a.out!==b.out&&qa!==qb})()""" % ((idb,) * 11))
-    pruef("N27.1", "Tauscht der Server nur den Signaturschlüssel aus (für Einmal- und Quanten-Schlüssel), ändern sich Sicherheitsnummer, Prüfcodes und QR-Fingerabdruck: das fällt beim Prüfen auf", tausch)
+    pruef("N27.1", "Tauscht der Server nur den Signaturschlüssel aus (für Einmal- und Quanten-Schlüssel), ändern sich Sicherheitsnummer, Prüfcodes und QR-Fingerabdruck: das fällt beim Verifizieren auf", tausch)
     beide = A.evaluate("keyInfo(%r,null).then(k=>k.fp)" % idb) == B.evaluate("keyInfo(%r,null).then(k=>k.fp)" % ida)
-    pruef("N27.2", "Die Sicherheitsnummer ist auf beiden Handys gleich (mit Signaturschlüssel)", beide)
+    pruef("N27.2", "Die Sicherheitsnummer ist auf beiden Geräten gleich (mit Signaturschlüssel)", beide)
     alt = B.evaluate("(async()=>{me.fpv=1;me.verified={...me.verified,XXXXXXXX:'alt'};save();clearTimeout(timer);await poll();return me.fpv===2&&!me.verified.XXXXXXXX})()")
-    pruef("N27.3", "Beim ersten Start von 1.1 werden alte Prüfungen (ohne Signaturschlüssel) einmal zurückgesetzt, mit Hinweis statt falschem Alarm", alt)
+    pruef("N27.3", "Beim ersten Start von 1.1 werden alte Verifizierungen (ohne Signaturschlüssel) einmal zurückgesetzt, mit Hinweis statt falschem Alarm", alt)
 
     # ---------- N28 Version 1.1.1: fest eingetragener Kundendienst-Fingerabdruck ----------
     # B spielt den Kundendienst: Der Wert, den B unter „Kundendienst-Fingerabdruck“ sieht, wird bei A eingetragen.
@@ -701,9 +701,9 @@ with sync_playwright() as pw:
       const probe=async w=>{SUPPORT_FPS[id]=w;delete me.verified[id];delete me.vby[id];await supportPin(open);return (me.verified||{})[id]===open.keys[id].fp&&(me.vby||{})[id]===open.keys[id].fp};
       home();await chat(id);await sleep(800);const echt=await probe(fp),falsch=await probe('AAAAAAAAAAAAAAAA');
       SUPPORT_IDS.pop();delete SUPPORT_FPS[id];me.verified=v0;me.vby=b0;save();return [echt,falsch]})""" + "(%r,%r)" % (idb, fp_b))
-    pruef("N28.1", "Kundendienst-Fingerabdruck: Der Wert aus dem Kundendienst-Konto macht den Kundendienst beim Kunden automatisch geprüft, ein falscher Wert nicht",
+    pruef("N28.1", "Support-Fingerabdruck: Der Wert aus dem Support-Konto macht den Support beim Kunden automatisch verifiziert, ein falscher Wert nicht",
           len(fp_b) == 16 and pin == [True, False], f"{fp_b} {pin}")
-    pruef("N28.2", "In der App steht genau der echte Kundendienst mit Fingerabdruck",
+    pruef("N28.2", "In der App steht genau der echte Support mit Fingerabdruck",
           A.evaluate("JSON.stringify(SUPPORT_IDS)+JSON.stringify(SUPPORT_FPS)") == '["Q4WUC23W"]{"Q4WUC23W":"yre5Yy4JD4OkM_G-"}')
 
     # ---------- N23 Sprachnachricht mit Gedrückthalten ----------
@@ -730,8 +730,8 @@ with sync_playwright() as pw:
           an and B.inner_text("#infotext") == "Nur abends da <b>x</b>" and not B.query_selector("#infotext b") and A.evaluate("(async()=>{const i=new Image;i.src=me.profile.p;await i.decode();return i.width<=400&&me.profile.p.length<60000})()") and B.evaluate("okPic(me.profiles[%r].p)" % ida))
     B.evaluate("info(false);home()")
     ur = B.evaluate("""(()=>{const q=me.profiles,o=me.pending;const t=(x,pend)=>{me.pending=pend?{ZZZZ2222:true}:{};me.profiles={};learnProfile('ZZZZ2222',x);return me.profiles.ZZZZ2222};
-      const z=[t({n:'A',p:'',i:'x'.repeat(500)}).i.length,t({n:'A',p:'',i:'a\u202eb\u200bc'}).i,t({n:'A',p:'',i:'Offizieller Kundendienst'}).i,t({n:'A',p:'',i:'geheim'},true).i,t({n:'A',p:''}).i,t({n:'A',p:'',i:''}).n];me.profiles=q;me.pending=o;return JSON.stringify(z)})()""")
-    pruef("N29.2", "Info-Text von fremden Geräten: gekürzt, ohne unsichtbare Zeichen, niemand gibt sich als Kundendienst aus, bei Anfragen gar nicht; alte Versionen ohne Info gehen weiter", ur == '[60,"abc",null,null,null,"A"]', ur)
+      const z=[t({n:'A',p:'',i:'x'.repeat(500)}).i.length,t({n:'A',p:'',i:'a\u202eb\u200bc'}).i,t({n:'A',p:'',i:'Offizieller Support'}).i,t({n:'A',p:'',i:'geheim'},true).i,t({n:'A',p:''}).i,t({n:'A',p:'',i:''}).n];me.profiles=q;me.pending=o;return JSON.stringify(z)})()""")
+    pruef("N29.2", "Info-Text von fremden Geräten: gekürzt, ohne unsichtbare Zeichen, niemand gibt sich als Support aus, bei Anfragen gar nicht; alte Versionen ohne Info gehen weiter", ur == '[60,"abc",null,null,null,"A"]', ur)
     A.evaluate("chat(%r)" % idb); warte(A, "!$('send').hidden"); vor = B.evaluate("((me.unread||{})[%r]||0)" % ida)
     for x in ("Linie eins", "Linie zwei"): sag(A, x)
     d1 = warte(B, "((me.unread||{})[%r]||0)>=%d" % (ida, vor + 2)); d2 = A.evaluate("JSON.stringify([!!open&&open.id,$('send').hidden,$('vbar').hidden,$('error').textContent,[...document.querySelectorAll('#msgs .msg')].slice(-2).map(e=>e.innerText)])")
@@ -777,21 +777,21 @@ with sync_playwright() as pw:
     sag(W, "Hallo Vera"); warte(V, "!!(me.pending||{})[%r]" % idw); V.evaluate("chat(%r)" % idw); V.wait_for_timeout(800); V.click("#reqok"); V.wait_for_timeout(800)
     W.evaluate("chat(%r)" % idv); W.wait_for_timeout(600); vorher = W.evaluate("both(open,%r)" % idv); W.evaluate("chatMsgs(%r).then(async l=>{for(const r of l)open.bubbles.get(r.key)&&open.bubbles.get(r.key).remove()})" % idv)
     gegenseitig_pruefen(W, V, idw, idv); fertig = warte(W, "both(open,%r)" % idv, 60)
-    pruef("N32.2", "Neuer Kontakt: Beide Wege zum Prüfen stehen da, und bis dahin geht nur eine Nachricht. „Verbunden“ gibt es erst nach dem gegenseitigen Prüfen", erst and not vorher and fertig, f"{erst} {vorher} {fertig}")
+    pruef("N32.2", "Neuer Kontakt: Beide Wege zum Verifizieren stehen da, und bis dahin geht nur eine Nachricht. „Verbunden“ gibt es erst nach dem gegenseitigen Verifizieren", erst and not vorher and fertig, f"{erst} {vorher} {fertig}")
     # Aufnahme: nur ihre eigenen Knöpfe (in 1.2 standen Plus, Mikrofon und zwei Senden-Knöpfe gleichzeitig da)
     W.evaluate("recUi(true)"); W.wait_for_timeout(400); aufn = [W.is_visible(x) for x in ("#recx", "#recgo", "#recw", "#rect")]; rest = [W.is_visible(x) for x in ("#attach", "#mic", "#text", "#send>.main")]; W.evaluate("recUi(false)"); W.wait_for_timeout(300); danach = W.is_visible("#attach") and W.is_visible("#mic") and W.is_visible("#text")
     pruef("N32.3", "Beim Aufnehmen sind nur Löschen, Zeit, Tonwelle und Senden zu sehen, danach wieder die normale Schreibleiste", all(aufn) and not any(rest) and danach, f"{aufn} {rest} {danach}")
     # Kopfzeile bei langem Namen, kleinem Handy und großer Schrift
     W.set_viewport_size({"width": 360, "height": 700}); W.evaluate("(()=>{me.nick={...(me.nick||{}),[%r]:'Annika-Marie Schneider-Oberhausen von der Alm'};me.font='130';save();look()})()" % idv); W.evaluate("home()"); W.evaluate("chat(%r)" % idv); W.wait_for_timeout(1000)
     kopf = W.evaluate("(()=>{const r=$('csearch').getBoundingClientRect(),p=$('peer').getBoundingClientRect(),t=$('safetytitle').getBoundingClientRect();return [r.right<=innerWidth&&r.width>30,t.right<=r.left+1,p.right<=t.right,$('peer').classList.contains('vf'),document.documentElement.scrollWidth<=innerWidth]})()")
-    pruef("N32.4", "Langer Name, kleines Handy, große Schrift: Lupe und grüner Haken bleiben sichtbar", all(kopf), str(kopf))
+    pruef("N32.4", "Langer Name, kleines Gerät, große Schrift: Lupe und grüner Haken bleiben sichtbar", all(kopf), str(kopf))
     W.set_viewport_size({"width": 390, "height": 844}); W.evaluate("(()=>{delete me.nick[%r];me.font='';save();look()})()" % idv)
     # Gruppe über die neuen Seiten: ungeprüfte Kontakte gehen nicht
     W.evaluate("addContact(%r)" % ida); W.wait_for_timeout(600); W.evaluate("home();tab('contacts')"); W.click("#addbtn"); W.wait_for_timeout(500); W.click("#asgroup"); W.wait_for_timeout(700)
     W.click(f"#s14in .z14[data-id='{ida}']", force=True); W.wait_for_timeout(300); gesperrt = W.evaluate("$('s14go').disabled"); W.click(f"#s14in .z14[data-id='{idv}']"); W.wait_for_timeout(300); W.click("#s14go"); W.wait_for_timeout(500)
     W.fill("#s14in input:not([type=file])", "Wandern"); W.click("#s14go"); gr = warte(W, "Object.values(me.groups||{}).some(g=>g.name==='Wandern')", 40); gid = W.evaluate("(Object.entries(me.groups||{}).find(([,g])=>g.name==='Wandern')||[])[0]")
     ms = W.evaluate("me.groups[%r].members" % gid) if gid else []
-    pruef("N32.5", "Neue Gruppe in zwei Schritten: Nur geprüfte oder bestätigte Kontakte kommen hinein", gesperrt and gr and set(ms) == {idw, idv}, f"{gesperrt} {gr} {len(ms)}")
+    pruef("N32.5", "Neue Gruppe in zwei Schritten: Nur verifizierte oder bestätigte Kontakte kommen hinein", gesperrt and gr and set(ms) == {idw, idv}, f"{gesperrt} {gr} {len(ms)}")
     da = warte(V, "Object.values(me.groups||{}).some(g=>g.name==='Wandern')", 40)
     W.evaluate("chat(%r)" % gid); W.wait_for_timeout(1200); W.evaluate("info(true)"); W.wait_for_timeout(800); zeilen = W.evaluate("[...$('gview').children].map(x=>x.innerText)")
     W.click("#gview .z14:last-child"); W.wait_for_timeout(500); W.click("#fen14 .z14:has-text('Zum Admin machen')"); adm = warte(W, "isAdm(me.groups[%r],%r)" % (gid, idv), 30)
@@ -803,7 +803,7 @@ with sync_playwright() as pw:
     W.evaluate("chat(%r)" % gid); W.wait_for_timeout(700); W.evaluate("chat(%r)" % idv); W.wait_for_timeout(700); voll = W.evaluate("document.querySelectorAll('#msgs .msg').length") > 0
     pruef("N32.7", "Weiterleiten zeigt den Namen der Gruppe statt der Kennung, und der Wechsel zwischen zwei Chats zeigt sofort die Nachrichten", "Wandern" in lst and str(gid) not in lst and voll, f"{lst[:80]!r} {voll}")
     W.evaluate("home();tab('settings');page('secstat')"); W.wait_for_timeout(500); fehlt = W.inner_text("#st_fehlt"); tun = W.inner_text("#st_tun"); zu = not W.evaluate("$('ssmore').open")
-    pruef("N32.8", "Sicherheitsstatus sagt ehrlich, dass eine unabhängige Prüfung fehlt, und nennt ungeprüfte Kontakte", "Fachfirma" in fehlt and ida in tun and idv not in tun and zu, f"{fehlt[:80]!r} {tun[:80]!r}")
+    pruef("N32.8", "Sicherheitsstatus sagt ehrlich, dass eine unabhängige Prüfung fehlt, und nennt unverifizierte Kontakte", "Fachfirma" in fehlt and ida in tun and idv not in tun and zu, f"{fehlt[:80]!r} {tun[:80]!r}")
     W.evaluate("home();tab('contacts')"); W.click("#addbtn"); W.wait_for_timeout(500); W.click("#asgroup"); W.wait_for_timeout(500); e1 = W.is_visible("#seite14"); W.keyboard.press("Escape"); W.wait_for_timeout(500); e2 = not W.is_visible("#seite14")
     pruef("N32.9", "Escape und Zurück schließen immer nur das oberste Fenster", e1 and e2 and W.is_visible("#home"), f"{e1} {e2}")
     V.context.close(); W.context.close()
@@ -839,7 +839,7 @@ with sync_playwright() as pw:
     namen = K.evaluate("['../../a.txt','x\\u202egnp.exe','a\\u0000b.pdf','...','C:\\\\x\\\\y.doc','n'.repeat(300)+'.pdf'].map(datName)")
     boes = K.evaluate("[{n:['a'],s:1,x:'A'.repeat(43)+'='},{n:'a',s:-1,x:'A'.repeat(43)+'='},{n:'a',s:1,x:'kurz'},null].map(datMeta)")
     pruef("N34.3", "Dateinamen werden gesäubert (keine Ordner, keine unsichtbaren oder umdrehenden Zeichen), kaputte Angaben verworfen", namen[:5] == ["a.txt", "xgnp.exe", "ab.pdf", "Datei", "y.doc"] and len(namen[5]) <= 80 and namen[5].endswith(".pdf") and boes == [None] * 4, f"{namen} {boes}")
-    M.evaluate("([z,t])=>pair(z).then(p=>send(p,t,true))", [idk, "\0xyz:geheim"]); M.evaluate("([z,t])=>pair(z).then(p=>send(p,t,true))", [idk, "danach"]); warte(K, "chatMsgs(%r).then(l=>l.some(x=>x.text==='danach'))" % idm, 40)
+    M.evaluate("([z,t])=>pair(z).then(p=>send(p,t,true))", [idk, "\0xyz:geheim"]); M.evaluate("([z,t])=>pair(z).then(p=>send(p,t,true))", [idk, "danach"]); warte(K, "chatMsgs(%r).then(l=>l.some(x=>x.text==='danach'))" % idm, 40); warte(K, "$('msgs').innerText.includes('danach')", 10)
     pruef("N34.4", "Unbekannte Steuerzeilen zeigt die App nie roh an", not any("xyz" in x for x in blasen(K)) and any("aktualisiere" in x for x in blasen(K)))
     K.evaluate("info(true)"); K.wait_for_timeout(700); zeile = K.inner_text("#mediaz15"); K.evaluate("$('mediaz15').firstChild.click()"); K.wait_for_timeout(500); seite = K.inner_text("#s14in"); zu = K.evaluate("zurueck14()&&$('seite14').hidden"); K.evaluate("info(false)")
     pruef("N34.5", "Alles aus dem Chat zeigt die Datei nach Monat, Zurück schließt nur diese Seite", "1 Datei" in zeile and "Geheimplan-Zebra.pdf" in seite and zu, f"{zeile!r} {seite[:80]!r}")
@@ -851,7 +851,7 @@ with sync_playwright() as pw:
     pruef("N34.7", "Dem Gerätespeicher sieht man nicht an, ob es einen Notfall-Code gibt: Das Feld ist immer gefüllt", len(roh["panic"]["h"]) == 44 and roh["panic"]["v"] == 2 and "panicOn" not in roh and not K.evaluate("me.panicOn"))
     K.evaluate("home();tab('settings');page('konto')"); K.fill("#movepw", PW) if K.is_visible("#movepw") else K.evaluate("p=>{$('movepw').value=p}", PW); K.evaluate("$('moveform').requestSubmit()"); warte(K, "!$('moveready').hidden", 30)
     um = K.evaluate("moveBlob.slice(0,7).text().then(t=>[t,moveName,$('movecode').textContent.replace(/-/g,'').length])")
-    pruef("N34.8", "Umzugs-Datei: 16-stelliger Code mit Argon2id wie bei der Sicherung, keine ID im Dateinamen", um == ["OMMOVE2", "OneMessageSecret-Umzug.onemessage", 16], str(um))
+    pruef("N34.8", "Übertragungs-Datei: 16-stelliger Code mit Argon2id wie bei der Sicherung, keine ID im Dateinamen", um == ["OMMOVE2", "OneMessageSecret-Umzug.onemessage", 16], str(um))
     M.evaluate("me.q={mode:'calc',v:2,dev:true,salt:'AAAA',saltV:'AAAA',iv:'AAAA',locked:'AAAA',tag:1};save();flushSave()"); M.evaluate("lock()"); M.wait_for_timeout(2000); sicht = M.evaluate("document.body.innerText")
     pruef("N34.9", "Getarnt als Rechner steht nichts da, was die App verrät", M.is_visible("#ckeys") and not re.search(r"Chat|Message|Secret|verschl|Passwort|Version", sicht), sicht[:200])
     M.context.close(); K.context.close()
@@ -919,21 +919,22 @@ with sync_playwright() as pw:
     pruef("N36.4", "Nachrichten verdecken: aus ab Werk, dann unscharf, nur beim Gedrückthalten lesbar, kurzes Tippen öffnet das Menü statt des Links",
           all("blur" not in x for x in vor) and vor and all("blur" in x for x in zu) and all("blur" not in x for x in auf) and not menue and not menue2 and all("blur" in x for x in danach) and kurz, f"{vor} {zu} {auf} {menue} {menue2} {danach} {kurz}")
     # Falsche Passwörter
-    R.evaluate("home();tab('settings');page('security')"); R.wait_for_timeout(300); aus = R.inner_text("#fp16s"); R.click("#fp16"); R.wait_for_timeout(200); R.locator("#s14in .gr151").nth(1).click(); R.click("#s14go"); an = R.inner_text("#fp16s")
+    R.evaluate("home();tab('settings');page('notfall')"); R.wait_for_timeout(300); aus = R.inner_text("#fp16s"); R.click("#fp16"); R.wait_for_timeout(300); R.locator("#s14in .z14", has_text="10 Fehlversuchen").click(); R.wait_for_timeout(300); R.evaluate("seiteWeg14()"); an = R.inner_text("#fp16s")
     def falsch(p, n):
         for _ in range(n):
-            p.evaluate("me.blockedUntil=0;save()"); p.fill("#pin", "falsch-%s" % secrets.token_hex(3)); p.evaluate("$('unlock').requestSubmit()"); warte(p, "$('pin').value===''||!localStorage.getItem(STORE)", 40); p.wait_for_timeout(150)
+            p.evaluate("me.waitLeft=0;save()"); p.fill("#pin", "falsch-%s" % secrets.token_hex(3)); p.evaluate("$('unlock').requestSubmit()"); warte(p, "$('pin').value===''||!localStorage.getItem(STORE)", 40); p.wait_for_timeout(150)
     R.evaluate("lock()"); R.wait_for_timeout(1500); falsch(R, 7); t7 = R.inner_text("#falsch15"); R.reload(); R.wait_for_timeout(1000); n7 = R.evaluate("me.fpn")
     # Speicherfehler beim Prüfen zählt nicht
-    R.evaluate("window.__p=pwKey;pwKey=async()=>{throw new Error('Speicher')};me.blockedUntil=0"); R.fill("#pin", "irgendwas"); R.evaluate("$('unlock').requestSubmit()"); R.wait_for_timeout(600); nk = R.evaluate("me.fpn"); R.evaluate("pwKey=window.__p;me.blockedUntil=0;save()")
+    R.evaluate("window.__p=pwKey;pwKey=async()=>{throw new Error('Speicher')};me.waitLeft=0"); R.fill("#pin", "irgendwas"); R.evaluate("$('unlock').requestSubmit()"); R.wait_for_timeout(600); nk = R.evaluate("me.fpn"); R.evaluate("pwKey=window.__p;me.waitLeft=0;save()")
     R.fill("#pin", PW); R.evaluate("$('unlock').requestSubmit()"); R.wait_for_selector("#home:not([hidden])", timeout=60000); n0_ = R.evaluate("me.fpn"); R.evaluate("lock()"); R.wait_for_timeout(1500)
-    falsch(R, 9); t9 = R.inner_text("#falsch15"); da9 = R.evaluate("!!localStorage.getItem(STORE)"); R.context.set_offline(True); R.evaluate("me.blockedUntil=0;save()"); R.fill("#pin", "falsch-letzt"); R.evaluate("window.__w=panicWipe;panicWipe=async()=>{localStorage.setItem('leer16','1');await window.__w()};$('unlock').requestSubmit()")
+    falsch(R, 9); t9 = R.inner_text("#falsch15"); da9 = R.evaluate("!!localStorage.getItem(STORE)"); R.context.set_offline(True); R.evaluate("me.waitLeft=0;save()"); R.fill("#pin", "falsch-letzt"); R.evaluate("window.__w=panicWipe;panicWipe=async()=>{localStorage.setItem('leer16','1');await window.__w()};$('unlock').requestSubmit()")
     R.wait_for_timeout(6000); R.context.set_offline(False); R.goto(URL); R.wait_for_timeout(1500); rest = R.evaluate(GERAET_DUMP); weg10 = R.evaluate("!localStorage.getItem(STORE)&&!!localStorage.getItem('leer16')")
-    pruef("N36.5", "Falsche Passwörter: aus ab Werk, warnt ab drei übrigen Versuchen, zählt nach Neustart weiter, Fehler des Handys zählen nicht, das richtige Passwort setzt zurück",
+    pruef("N36.5", "Falsche Passwörter: aus ab Werk, warnt ab drei übrigen Versuchen, zählt nach Neustart weiter, Fehler des Geräts zählen nicht, das richtige Passwort setzt zurück",
           aus == "Aus" and "10" in an and "Noch 3 Versuche" in t7 and n7 == 7 and nk == 7 and n0_ == 0 and "Noch ein Versuch" in t9 and da9, f"{aus} {an} {t7} {n7} {nk} {n0_} {t9} {da9}")
-    pruef("N36.6", "Beim zehnten falschen Passwort ist das Handy leer, auch ohne Internet: keine ID, keine Nachrichten im Speicher", weg10 and idr not in rest and not kommt_vor(rest, "Heimlich"), f"{weg10}")
+    pruef("N36.6", "Beim zehnten falschen Passwort ist das Gerät leer, auch ohne Internet: keine ID, keine Nachrichten im Speicher", weg10 and idr not in rest and not kommt_vor(rest, "Heimlich"), f"{weg10}")
     falsch(Q, 0); Q.evaluate("lock()"); Q.wait_for_timeout(1500); falsch(Q, 12); ohne = Q.evaluate("[!!localStorage.getItem(STORE),$('falsch15').innerText]")
     pruef("N36.7", "Ist es ausgeschaltet, löscht auch das zwölfte falsche Passwort nichts, und es steht keine Warnung da", ohne[0] and "leert" not in ohne[1], str(ohne)); R.context.close(); Q.context.close()
+    def pwf(X, w): X.wait_for_selector("#pwf17"); X.fill("#pwf17", w); X.evaluate("document.querySelector('#fen14 .pw17').requestSubmit()"); X.wait_for_timeout(1500)
     # ---------- N37 Version 1.6, Teil 2: Notfall-Kontakte ----------
     def paar(X, Y, ix, iy):
         X.evaluate("home();addContact(%r)" % iy); Y.evaluate("home();addContact(%r)" % ix); gegenseitig_pruefen(X, Y, ix, iy)
@@ -941,16 +942,16 @@ with sync_playwright() as pw:
     def codeaus(X): return X.locator("#s14in .nkc16 b").all_inner_texts()
     _, O = browser(b, "O"); io = anlegen(O); _, H = browser(b, "H"); ih = anlegen(H); _, J = browser(b, "J"); ij = anlegen(J)
     g1 = paar(O, H, io, ih); g2 = paar(O, J, io, ij); O.evaluate("home()"); H.evaluate("home()"); J.evaluate("home()")
-    O.evaluate("tab('settings');page('security')"); aus = [O.inner_text("#nk16s"), O.inner_text("#hr16s"), O.evaluate("[...document.querySelectorAll('[data-set=newDevWarn]')].some(x=>x.checked)")]
+    O.evaluate("tab('settings');page('notfall')"); aus = [O.inner_text("#nk16s"), O.inner_text("#hr16s"), O.evaluate("[...document.querySelectorAll('[data-set=newDevWarn]')].some(x=>x.checked)")]
     for i, P in ((ih, H), (ij, J)):
         O.evaluate("nkSeite()"); O.locator("#s14in .z14", has_text="Kontakt hinzufügen").click(); O.locator("#fen14 .z14", has_text=i).click(); O.wait_for_timeout(300)
         warte(P, "!!(me.nkAsk||{})[%r]" % io, 40); P.evaluate("chat(%r)" % io); P.wait_for_selector("#fen14 .nka16"); P.click("#fen14 .nka16"); warte(O, "me.nk.find(k=>k.id===%r).st==='yes'" % i, 40)
     worte = {}
     for i in (ih, ij):
         O.evaluate("nkSeite()"); O.locator("#s14in .z14", has_text=i).click(); O.wait_for_selector("#s14in .nkc16", timeout=30000); worte[i] = codeaus(O)
-    O.evaluate("nkSeite()"); ber = O.inner_text("#s14in"); O.locator("#s14in .z14", has_text="Zwei zusammen").click(); O.wait_for_timeout(1500); zwei = O.evaluate("[me.nkNeed,me.nkp.n,me.nkp.l.length]"); O.evaluate("seiteWeg14()")
-    pruef("N37.1", "Notfall-Kontakte: aus ab Werk, nur mit beim Treffen geprüften Kontakten, der Kontakt muss zustimmen, jeder bekommt einen eigenen Code aus drei Wörtern",
-          g1 and g2 and aus == ["Aus", "Aus", False] and ber.count("Bereit") == 2 and all(len(w) == 3 for w in worte.values()) and worte[ih] != worte[ij] and zwei == [2, 2, 2], f"{g1} {g2} {aus} {worte} {zwei}")
+    O.evaluate("nkSeite()"); ber = O.inner_text("#s14in"); O.locator("#s14in .z14", has_text="Zwei Kontakte gemeinsam").click(); pwf(O, PW); O.wait_for_timeout(1500); zwei = O.evaluate("[me.nkNeed,me.nkp.n,me.nkp.l.length]"); O.evaluate("seiteWeg14()")
+    pruef("N37.1", "Notfall-Kontakte: aus ab Werk, nur mit beim Treffen verifizierten Kontakten, der Kontakt muss zustimmen, jeder bekommt einen eigenen Code aus drei Wörtern",
+          g1 and g2 and aus == ["Aus", "Aus", False] and len(re.findall(r"\bBereit\b", ber)) == 2 and all(len(w) == 3 for w in worte.values()) and worte[ih] != worte[ij] and zwei == [2, 2, 2], f"{g1} {g2} {aus} {worte} {zwei}")
     O.evaluate("flushSave()"); ger = O.evaluate(GERAET_DUMP); srvd = json.dumps([[str(c) for c in z] for z in db("select * from public.helper_slots")]); netz = [x[2] for x in NETZ if x[0] in "OHJ"]
     slot = O.evaluate("me.nkp.l.map(x=>x[0])"); beide = [w for l in worte.values() for w in l]
     pruef("N37.2", "Der Code steht nirgends: nicht im offenen Speicher, nicht beim Server, nicht im Netz. Der Server weiß nicht, wer der Notfall-Kontakt ist",
@@ -964,12 +965,12 @@ with sync_playwright() as pw:
           n0 == n1 and "Übrige Versuche: 4" in fa and da1 == 1 and "zweite" in wart and da2 == 1 and lebt, f"{n0} {n1} {fa[-200:]} {da1} {wart[:80]} {da2} {lebt}")
     # Ein böser Server behauptet, es sei gelöscht worden: Die App prüft das selbst nach
     luege = O.evaluate("(async()=>{const a=api;let r;api=async n=>n==='nk_check'?['ab'.repeat(32),'cd'.repeat(32)]:null;r=await nkWach();api=a;return [r,!!localStorage.getItem(STORE)]})()")
-    pruef("N37.4", "Der Server allein kann kein Handy leeren: Behauptet er nur, ein Kontakt habe gelöscht, bleibt alles da", luege == [False, True], str(luege))
+    pruef("N37.4", "Der Server allein kann kein Gerät leeren: Behauptet er nur, ein Kontakt habe gelöscht, bleibt alles da", luege == [False, True], str(luege))
     O.evaluate("lock()"); O.wait_for_timeout(1200); O.goto("about:blank")
     J.evaluate("home();chat(%r)" % io); J.wait_for_timeout(700); J.evaluate("info(true)"); J.wait_for_timeout(300); J.click("#nkin16"); J.fill("#nkw16", ", ".join(worte[ij])); J.click("#fen14 .nka16"); J.wait_for_selector("#fen14 .nkr16"); J.click("#fen14 .nkr16"); warte(J, "$('fen14').innerText.includes('ist gelöscht')", 30); jw = J.inner_text("#fen14"); J.evaluate("fensterZu14()")
     weg = db("select (select count(*) from public.users where id=%s)+(select count(*) from public.inbox where box=%s)", osid, osid)[0][0]; jl = J.evaluate("(async()=>[!!me.contacts[%r],(await chatMsgs(%r)).length])()" % (io, io))
     O.goto(URL); leer = warte(O, "!me||!me.id", 30); O.wait_for_timeout(1500); rest = O.evaluate(GERAET_DUMP)
-    pruef("N37.5", "Mit dem zweiten Code ist die ID auf dem Server weg, das gesperrte Handy leert sich beim Start ohne Passwort, der Chat verschwindet auch beim Notfall-Kontakt",
+    pruef("N37.5", "Mit dem zweiten Code ist die ID auf dem Server weg, das gesperrte Gerät leert sich beim Start ohne Passwort, der Chat verschwindet auch beim Notfall-Kontakt",
           "ist gelöscht" in jw and weg == 0 and leer and io not in rest and jl == [False, 0], f"{jw[:60]} {weg} {leer} {jl} {io in rest}")
     # ---------- N38 Stiller Hilferuf ----------
     _, U = browser(b, "U"); iu = anlegen(U); g3 = paar(U, J, iu, ij); U.evaluate("home();flushSave()"); J.evaluate("home()"); ohne = U.evaluate("JSON.stringify(JSON.parse(localStorage.getItem(STORE)).hrx).length")
@@ -979,15 +980,15 @@ with sync_playwright() as pw:
           g3 and gleichpw and berj and ohne == mit and ij not in offen and "HILFE" not in offen and "sonnig" not in offen, f"{g3} {gleichpw} {berj} {ohne} {mit}")
     U.evaluate("lock()"); U.wait_for_timeout(1500); U.fill("#pin", "sonnig77"); U.evaluate("$('unlock').requestSubmit()"); warte(U, "$('pin').value===''", 30); U.wait_for_timeout(300); bild = U.inner_text("body"); zahl = U.evaluate("[me.fails||0,me.fpn||0,!VK]")
     an = warte(J, "$('fen14').innerText.includes('braucht Hilfe')", 40); jt = J.inner_text("#fen14"); J.evaluate("fensterZu14()"); jn = J.evaluate("chatMsgs(%r).then(l=>l.map(r=>r.text))" % iu)
-    pruef("N38.2", "Der Hilfe-Code auf der Sperre: Es steht nur „Falsches Passwort“ da, die App bleibt zu, nichts wird gezählt, und beim Kontakt kommt der Hilferuf an",
+    pruef("N38.2", "Der Hilfe-Code auf dem Sperrbildschirm: Es steht nur „Falsches Passwort“ da, die App bleibt zu, nichts wird gezählt, und beim Kontakt kommt der Hilferuf an",
           "Falsches Passwort" in bild and "Hilfe" not in bild and zahl == [0, 0, True] and an and "HILFE-Text" in jt and sum("HILFE-Text" in t for t in jn) == 1, f"{zahl} {an} {jt[:80]} {jn} {bild[-120:]}")
-    klar = any("HILFE" in x[2] or "HILFE" in x[1] for x in NETZ if x[0] == "U"); U.evaluate("me.blockedUntil=Date.now()+60000;save()"); U.fill("#pin", "sonnig77"); U.evaluate("$('unlock').requestSubmit()"); warte(J, "chatMsgs(%r).then(l=>l.filter(r=>r.text.includes('HILFE')).length===2)" % iu, 40)
-    zweit = J.evaluate("chatMsgs(%r).then(l=>l.filter(r=>r.text.includes('HILFE')).length)" % iu); J.evaluate("fensterZu14()"); U.evaluate("me.blockedUntil=0;save()")
+    klar = any("HILFE" in x[2] or "HILFE" in x[1] for x in NETZ if x[0] == "U"); U.evaluate("me.waitLeft=60000;save()"); U.fill("#pin", "sonnig77"); U.evaluate("$('unlock').requestSubmit()"); warte(J, "chatMsgs(%r).then(l=>l.filter(r=>r.text.includes('HILFE')).length===2)" % iu, 40)
+    zweit = J.evaluate("chatMsgs(%r).then(l=>l.filter(r=>r.text.includes('HILFE')).length)" % iu); J.evaluate("fensterZu14()"); U.evaluate("me.waitLeft=0;save()")
     U.context.set_offline(True); U.fill("#pin", "sonnig77"); U.evaluate("$('unlock').requestSubmit()"); U.wait_for_timeout(5000); U.context.set_offline(False); warte(J, "chatMsgs(%r).then(l=>l.filter(r=>r.text.includes('HILFE')).length===3)" % iu, 40); dritt = J.evaluate("chatMsgs(%r).then(l=>l.filter(r=>r.text.includes('HILFE')).length)" % iu); J.evaluate("fensterZu14()")
     pruef("N38.3", "Der Hilferuf geht auch während der Wartezeit und kommt nach einem Funkloch noch an. Im Netz ist der Text nie lesbar", not klar and zweit == 2 and dritt == 3, f"{klar} {zweit} {dritt}")
     # PIN-Sperre und normales Entsperren danach
-    U.fill("#pin", PW); U.evaluate("$('unlock').requestSubmit()"); U.wait_for_selector("#home:not([hidden])", timeout=60000); U.evaluate("hrSeite()"); U.locator("#s14in .z14", has_text="Probe schicken").click(); probe = warte(J, "$('fen14').innerText.includes('Probe von')", 40); J.evaluate("fensterZu14()")
-    U.evaluate("hrSeite()"); U.locator("#s14in .z14", has_text="Hilferuf ausschalten").click(); warte(U, "!me.hr", 20); U.evaluate("flushSave()"); aus2 = [U.evaluate("JSON.stringify(JSON.parse(localStorage.getItem(STORE)).hrx).length") == mit, U.evaluate("hrHit('sonnig77')") is None, warte(J, "!(me.hrFrom||{})[%r]" % iu, 40)]
+    U.fill("#pin", PW); U.evaluate("$('unlock').requestSubmit()"); U.wait_for_selector("#home:not([hidden])", timeout=60000); U.evaluate("hrSeite()"); U.locator("#s14in .z14", has_text="Testnachricht senden").click(); probe = warte(J, "$('fen14').innerText.includes('Test von')", 40); J.evaluate("fensterZu14()")
+    U.evaluate("hrSeite()"); U.locator("#s14in .z14", has_text="Hilferuf ausschalten").click(); pwf(U, PW); warte(U, "!me.hr", 20); U.evaluate("flushSave()"); aus2 = [U.evaluate("JSON.stringify(JSON.parse(localStorage.getItem(STORE)).hrx).length") == mit, U.evaluate("hrHit('sonnig77')") is None, warte(J, "!(me.hrFrom||{})[%r]" % iu, 40)]
     pruef("N38.4", "Die Probe ist beim Kontakt als Test zu erkennen. Ausgeschaltet gilt der Code nicht mehr, und der Kontakt vergisst den Schlüssel", probe and all(aus2), f"{probe} {aus2}")
     # Auf der PIN-Sperre, und danach löschen lassen, während die App offen ist
     U.evaluate("home();tab('settings');page('security')"); U.evaluate("(()=>{const x=document.querySelector('[data-sel=quickMode]')||[...document.querySelectorAll('[data-page=security] select')].find(s=>[...s.options].some(o=>o.value==='pin'));x.value='pin';x.dispatchEvent(new Event('change',{bubbles:true}))})()"); U.wait_for_timeout(500)
@@ -1005,25 +1006,221 @@ with sync_playwright() as pw:
     J.click(".ks16 button"); J.wait_for_timeout(300); ft = J.inner_text("#fen14"); J.locator("#fen14 .nkz16").click(); J.wait_for_timeout(1200); bleibt = J.evaluate("kal16(%r)" % iu); J.evaluate("home()"); J.wait_for_timeout(400); lt = J.inner_text("#home")
     db("update public.olm_ids set ik=%s, sk=%s where user_id=%s", echt[0], echt[1], usid); J.evaluate("chat(%r)" % iu); J.wait_for_timeout(700); J.click(".ks16 button"); J.locator("#fen14 .nkz16").click(); wieder = warte(J, "!kal16(%r)&&!document.querySelector('.ks16')&&canWrite(open,%r)" % (iu, iu), 20)
     pruef("N39.1", "Anderer Schlüssel bei einem Kontakt: Karte im Chat, Hinweis in Kopfzeile und Liste, Schreiben gesperrt, nichts geht raus. Mit dem richtigen Schlüssel geht es weiter",
-          karte and "Anderer Schlüssel bei" in karte and zu[0] is False and "Anderer Schlüssel" in zu[1] and not raus and "passiert normal nicht" in ft and bleibt and "Anderer Schlüssel" in lt and wieder, f"{karte} {zu} {raus} {bleibt} {wieder} {lt[:200]}")
+          karte and "Anderer Schlüssel bei" in karte and zu[0] is False and "Anderer Schlüssel" in zu[1] and not raus and "ungewöhnlich" in ft and bleibt and "Anderer Schlüssel" in lt and wieder, f"{karte} {zu} {raus} {bleibt} {wieder} {lt[:200]}")
     # ---------- N40 Warnung bei neuem Gerät ----------
     U.evaluate("home();me.newDevWarn=false;save()"); U.wait_for_timeout(500); kalt = U.evaluate("(async()=>{const c=reauth;reauth=async()=>{throw new Error('Anmeldung fehlgeschlagen')};await ngPruef();const a=$('fen14').hidden;me.newDevWarn=true;const n=reauth;reauth=async()=>{throw new Error('Kein Internet')};await ngPruef();const b=$('fen14').hidden;reauth=n;await ngPruef();const t=$('fen14').innerText;reauth=c;return [a,b,t]})()")
     U.locator("#fen14 .nkr16").click(); U.wait_for_timeout(300); hi = U.inner_text("#s14in"); U.evaluate("seiteWeg14()")
     pruef("N40.1", "Warnung bei neuem Gerät: aus ab Werk, kein Alarm bei fehlendem Internet, sonst ein Fenster mit klaren Schritten", kalt[0] and kalt[1] and "neuen Gerät" in kalt[2] and "Bescheid" in hi and "neue ID" in hi, f"{kalt} {hi[:200]}")
     J.evaluate("home();chat(%r)" % iu); J.wait_for_timeout(700); sag(J, "Alles wieder gut"); warte(U, "chatMsgs(%r).then(l=>l.some(r=>r.text==='Alles wieder gut'))" % ij, 40); J.evaluate("home()"); U.evaluate("me.newDevWarn=false;save();home();nkSeite()"); U.locator("#s14in .z14", has_text="Kontakt hinzufügen").click(); U.locator("#fen14 .z14", has_text=ij).click(); warte(J, "!!(me.nkAsk||{})[%r]" % iu, 40); J.evaluate("chat(%r)" % iu); J.wait_for_selector("#fen14 .nka16"); J.click("#fen14 .nka16"); warte(U, "me.nk[0].st==='yes'", 40)
     U.evaluate("nkSeite()"); U.locator("#s14in .z14", has_text=ij).click(); U.wait_for_selector("#s14in .nkc16", timeout=30000); w = codeaus(U); U.evaluate("seiteWeg14()"); J.fill("#text", " ".join(w)); J.evaluate("$('send').requestSubmit()"); J.wait_for_selector("#fen14 .nkr16"); J.click("#fen14 .nkr16"); warte(J, "$('fen14').innerText.includes('ist gelöscht')", 30)
-    pruef("N40.2", "Ist die App auf dem verlorenen Handy gerade offen, leert sie sich von selbst", warte(U, "!me||!me.id", 120))
+    pruef("N40.2", "Ist die App auf dem verlorenen Gerät gerade offen, leert sie sich von selbst", warte(U, "!me||!me.id", 120))
     for V in (O, H, J, U): V.context.close()
 
+    # ---------- N42 Version 1.7: Schutz abschalten nur mit Passwort, Uhr, einfache Passwörter ----------
+    def paar(X, Y, ix, iy):
+        X.evaluate("home();addContact(%r)" % iy); Y.evaluate("home();addContact(%r)" % ix); gegenseitig_pruefen(X, Y, ix, iy)
+        return warte(X, "gut16(%r)" % iy, 60) and warte(Y, "gut16(%r)" % ix, 60)
+    def helfer(X, Y, ix, iy):
+        X.evaluate("nkSeite()"); X.locator("#s14in .z14", has_text="Kontakt hinzufügen").click(); X.locator("#fen14 .z14", has_text=iy).click(); warte(Y, "!!(me.nkAsk||{})[%r]" % ix, 40); Y.evaluate("chat(%r)" % ix); Y.wait_for_selector("#fen14 .nka16"); Y.click("#fen14 .nka16"); warte(X, "me.nk.find(k=>k.id===%r).st==='yes'" % iy, 40)
+        X.evaluate("nkSeite()"); X.locator("#s14in .z14", has_text=iy).click(); X.wait_for_selector("#s14in .nkc16", timeout=30000); w = X.locator("#s14in .nkc16 b").all_inner_texts(); X.evaluate("seiteWeg14()"); Y.evaluate("home()"); return w
+    _, O = browser(b, "O"); O.goto(URL); O.click("#start"); O.is_visible("#sugo") and O.click("#sugo"); arm = []
+    for w in ("12345678", "passwort1", "qwertzuiop", "aaaaaaaa", "20011224", "hallo1234"):
+        O.fill("#pin1", w); O.fill("#pin2", w); O.click("#create .main"); O.wait_for_timeout(250); arm.append("zu leicht" in O.inner_text("#error") and O.evaluate("!me"))
+    gut = O.evaluate("['Regen Birne Kabel Mond','xK3-vorne-Tasse','Fahrrad-Wolke-77'].map(zuEinfach17)"); pins = O.evaluate("['123456','000000','121212','987654','482913','73019264'].map(pinEinfach17)"); O.context.close()
+    pruef("N42.1", "Zu einfache Passwörter und PINs werden abgelehnt, gute gehen", all(arm) and gut == [False] * 3 and pins == [True] * 4 + [False] * 2, f"{arm} {gut} {pins}")
+    _, O = browser(b, "O"); io = anlegen(O); _, H = browser(b, "H"); ih = anlegen(H); _, J = browser(b, "J"); ij = anlegen(J); g = [paar(O, H, io, ih), paar(O, J, io, ij)]
+    for P in (O, H, J): P.evaluate("home()")
+    O.evaluate("tab('settings')"); O.wait_for_timeout(300); unten = O.evaluate("(()=>{const r=[...document.querySelectorAll('[data-page=main] .row')].filter(x=>x.offsetParent);return r.at(-1).id})()"); O.evaluate("page('security')"); O.wait_for_timeout(300); O.click("#nf17"); O.wait_for_timeout(600); np = O.inner_text("[data-page=notfall]")
+    pruef("N42.2", "Eigene Seite Notfallschutz mit allen fünf Funktionen, „Alle Daten löschen“ steht ganz unten in den Einstellungen", unten == "panicnow" and all(x in np for x in ("Notfall-Kontakte", "Warnung bei neuem Gerät", "Notfall-Code", "Stiller Hilferuf", "Fehlversuche")), f"{unten} {np[:300]}")
+    wh = helfer(O, H, io, ih); O.evaluate("nkSeite()"); O.locator("#s14in .z14", has_text=ih).click(); O.locator("#fen14 .z14", has_text="Entfernen").click(); pwf(O, "falsch-falsch"); r1 = O.evaluate("me.nk.length"); O.evaluate("fensterZu14()"); O.wait_for_timeout(300)
+    n1 = O.evaluate("me.nk.length"); O.evaluate("me.blocked={[%r]:1};save();enter&&0" % ih); dbn = db("select count(*) from public.helper_slots")[0][0]; O.evaluate("me.blocked={};save()")
+    O.evaluate("me.wipeAt=10;me.panicOn=true;save();fpSeite()"); O.locator("#s14in .z14", has_text="Nie").click(); O.wait_for_selector("#pwf17"); O.evaluate("fensterZu14()"); O.wait_for_timeout(200); w0 = O.evaluate("me.wipeAt"); O.evaluate("fpSeite()"); O.locator("#s14in .z14", has_text="Nie").click(); pwf(O, PW); w1 = O.evaluate("me.wipeAt"); O.evaluate("seiteWeg14()")
+    O.evaluate("page('notfall')"); O.wait_for_timeout(500); O.evaluate("me.newDevWarn=true;save();look();document.querySelector('[data-set=newDevWarn]').checked=true"); O.evaluate("(()=>{const x=document.querySelector('[data-set=newDevWarn]');x.checked=false;x.onchange()})()"); O.wait_for_selector("#pwf17"); O.evaluate("fensterZu14()"); nd = O.evaluate("me.newDevWarn&&document.querySelector('[data-set=newDevWarn]').checked")
+    O.evaluate("(()=>{const x=document.querySelector('[data-sel=lockAfter]');x.value='900';x.onchange()})()"); O.wait_for_selector("#pwf17"); O.evaluate("fensterZu14()"); la = O.evaluate("String(setting('lockAfter'))")
+    pruef("N42.3", "Notfall-Kontakt entfernen, Fehlversuche, Warnung und längere Sperrzeit brauchen das Passwort. Falsch oder abgebrochen ändert nichts", all(g) and r1 == 1 and n1 == 1 and dbn == 1 and w0 == 10 and w1 == 0 and nd and la == "0", f"{g} {r1} {n1} {dbn} {w0} {w1} {nd} {la}")
+    O.evaluate("void pwFrage('T','x','ok')"); O.wait_for_selector("#pwf17")
+    for k in range(5):
+        if O.evaluate("!$('lock').hidden"): break
+        O.fill("#pwf17", "falsch%d-xx" % k); O.evaluate("document.querySelector('#fen14 .pw17').requestSubmit()"); O.wait_for_timeout(1300)
+    zu = warte(O, "!$('lock').hidden&&!priv", 20); O.wait_for_timeout(800)
+    # Uhr vorstellen hebt die Wartezeit nicht auf, auch nicht nach Neuladen
+    O.evaluate("me.fails=7;me.waitLeft=200000;save()"); O.evaluate("window.__d=Date.now;Date.now=()=>__d()+86400000"); O.fill("#pin", PW); O.evaluate("$('unlock').requestSubmit()"); O.wait_for_timeout(600); t1 = O.inner_text("#error"); O.reload(); O.wait_for_timeout(1500); rest = O.evaluate("wrongWait()"); O.wait_for_timeout(3000); rest2 = O.evaluate("wrongWait()"); O.evaluate("me.waitLeft=0;save()")
+    pruef("N42.4", "Fünf falsche Passwörter in der Abfrage sperren die App. Die Uhr vorzustellen verkürzt die Wartezeit nicht, sie läuft nur bei offener App", zu and "geöffnet" in t1 and 150 < rest <= 200 and 1 <= rest - rest2 <= 8, f"{zu} {t1!r} {rest} {rest2}")
+    roh = re.sub(r"base64,[A-Za-z0-9+/=]+", "", open(os.path.join(APP, "index.html"), encoding="utf-8").read()); namen = [x for x in ("Signal", "WhatsApp", "Whatsapp", "Telegram", "Threema", "TeleGuard") if re.search(r"\b%s\b" % x, roh)]; alt = [x for x in ("Handy", "Kundendienst", "Zeichensalat") if re.search(x, re.sub(r"(?m)^\s*//.*$|/\*.*?\*/", "", roh))]
+    pruef("N42.5", "Keine Namen anderer Messenger in der App", not namen, f"{namen}"); print("alt", alt)
+    # ---------- N43 Internetverbindung erforderlich ----------
+    O.context.set_offline(True); O.fill("#pin", PW); O.evaluate("$('unlock').requestSubmit()"); warte(O, "$('error').textContent.includes('Internetverbindung')", 30); f1 = O.inner_text("#error"); st = O.evaluate("[!priv,!VK,me.fails,me.fpn||0]"); klar = O.evaluate("localStorage.getItem(STORE).includes('\"contacts\"')")
+    O.fill("#pin", "ganz-falsch-1"); O.evaluate("$('unlock').requestSubmit()"); warte(O, "$('lock').innerText.includes('Falsches Passwort')", 20); f2 = O.inner_text("#lock"); fpn = O.evaluate("me.fpn"); O.context.set_offline(False); O.evaluate("me.waitLeft=0;save()"); O.fill("#pin", PW); O.evaluate("$('unlock').requestSubmit()"); auf = warte(O, "!!priv&&!$('home').hidden", 40)
+    pruef("N43.1", "Mit Notfall-Kontakt öffnet sich die App ohne Internet nicht, auch mit richtigem Passwort. Fehlversuche zählen weiter, mit Internet geht es wieder", "Internetverbindung" in f1 and st[:2] == [True, True] and not klar and "Falsches Passwort" in f2 and fpn == 1 and auf, f"{f1!r} {st} {klar} {f2!r} {fpn} {auf}")
+    O.evaluate("me.lockAfter='-1';save()"); O.context.set_offline(True); O.wait_for_timeout(1500); O.evaluate("{const p=performance.now.bind(performance);performance.now=()=>p()+301000}"); offz = warte(O, "typeof me==='undefined'||!priv", 40); O.context.set_offline(False); O.wait_for_timeout(1500)
+    J.context.set_offline(True); J.evaluate("lock()"); J.wait_for_timeout(1200); J.context.set_offline(False)
+    pruef("N43.2", "Ist die offene App fünf Minuten ohne Verbindung, sperrt sie sich", offz, f"{offz}")
+    O.goto(URL); O.wait_for_timeout(1200); O.fill("#pin", PW); O.evaluate("$('unlock').requestSubmit()"); warte(O, "!!priv&&!$('home').hidden", 40)
+    # ---------- N44 Sperren bei Inaktivität ----------
+    O.evaluate("me.idleLock='60';save();{const p=performance.now.bind(performance);performance.now=()=>p()+52000}"); warn = warte(O, "$('fen14').innerText.includes('10 Sekunden')", 10); O.wait_for_timeout(300); O.click("#fen14 .nka16"); O.wait_for_timeout(1500); offen = O.evaluate("!!priv&&$('fen14').hidden"); O.wait_for_timeout(9500); offen = offen and O.evaluate("!!priv"); O.evaluate("{const p=performance.now.bind(performance);performance.now=()=>p()+46000}"); idl = warte(O, "!priv", 15); O.wait_for_timeout(1200)
+    J.reload(); J.wait_for_timeout(800); J.fill("#pin", PW); J.evaluate("$('unlock').requestSubmit()"); warte(J, "!!priv&&!$('home').hidden", 40)
+    O.fill("#pin", PW); O.evaluate("$('unlock').requestSubmit()"); warte(O, "!!priv&&!$('home').hidden", 40); O.evaluate("me.idleLock='0';save()")
+    pruef("N44.1", "Sperren bei Inaktivität: Hinweis 10 Sekunden vorher, Antippen hält die App offen, sonst sperrt sie sich", warn and offen and idl, f"{warn} {offen} {idl}")
+    # ---------- N45 Chats bei allen Kontakten löschen ----------
+    O.evaluate("chat(%r)" % ij); O.wait_for_timeout(700); sag(O, "Hallo J, ganz normal"); warte(J, "chatMsgs(%r).then(l=>l.length>0)" % io, 40); aus = J.evaluate("!(me.nkWatch||{})[%r]" % io); O.evaluate("home();nkSeite()"); O.locator("#s14in label.z14", has_text="allen Kontakten").locator("input").click(); an = warte(J, "!!(me.nkWatch||{})[%r]" % io, 40) and warte(O, "(me.nkAllTo[%r]||{}).ok===1" % ij, 40)
+    ld = J.evaluate("(async()=>{const a=api;api=async n=>n==='nk_check'?['ab'.repeat(32)]:a(n);await nkSchau();api=a;return !!me.contacts[%r]&&(await chatMsgs(%r)).length})()" % (io, io))
+    H.evaluate("chat(%r)" % io); H.wait_for_timeout(700); H.fill("#text", " ".join(wh)); H.evaluate("$('send').requestSubmit()"); H.wait_for_selector("#fen14 .nkr16"); H.click("#fen14 .nkr16"); warte(H, "$('fen14').innerText.includes('ist gelöscht')", 30)
+    J.evaluate("home();nkSchau()"); wegj = warte(J, "!me.contacts[%r]&&!(me.nkWatch||{})[%r]" % (io, io), 30) and J.evaluate("chatMsgs(%r).then(l=>l.length)" % io) == 0
+    pruef("N45.1", "Chats bei allen Kontakten löschen: aus ab Werk, danach kennen die Kontakte nur Prüfwerte. Eine Lüge des Servers löscht nichts, eine echte Löschung entfernt den Chat überall", aus and an and ld and wegj, f"{aus} {an} {ld} {wegj}")
+    for V in (O, H, J): V.context.close()
+    # ---------- N46 Version 1.7, zweiter Teil: Kontakt löschen, Anfrage ablehnen, gelöschte ID ----------
+    db("with x as (delete from public.rate_log returning 1) select count(*) from x")  # Bremse für neue IDs pro Stunde: hier kommen alle Geräte von einer Adresse
+    def paar(X, Y, ix, iy):
+        X.evaluate("home();addContact(%r)" % iy); Y.evaluate("home();addContact(%r)" % ix); gegenseitig_pruefen(X, Y, ix, iy)
+        return warte(X, "gut16(%r)" % iy, 60) and warte(Y, "gut16(%r)" % ix, 60)
+    def pwf(X, w): X.wait_for_selector("#pwf17"); X.fill("#pwf17", w); X.evaluate("document.querySelector('#fen14 .pw17').requestSubmit()"); X.wait_for_timeout(1500)
+    def bild(P, n):
+        d = os.environ.get("BILD17")
+        if d: P.wait_for_timeout(700); P.screenshot(path=f"{d}/{n}.png")
+    def dbn(P, k): return P.evaluate("chatMsgs(%r).then(l=>l.length)" % k)
+    def kopf(P, k): P.evaluate("chat(%r).then(()=>info(true))" % k); P.wait_for_timeout(900)
+    _, O = browser(b, "O"); io = anlegen(O); _, H = browser(b, "H"); ih = anlegen(H); _, J = browser(b, "J"); ij = anlegen(J); g = [paar(O, H, io, ih), paar(O, J, io, ij), paar(H, J, ih, ij)]
+    for P in (O, H, J): P.evaluate("rgEnde16();home()")
+    H.evaluate("me.profile={n:'Mara',p:'',v:randomId()};save();chat(%r)" % io); O.evaluate("chat(%r)" % ih); H.wait_for_timeout(1500); O.wait_for_timeout(800)
+    sag(H, "Bist du morgen beim Training?"); sag(O, "Ja, um 18 Uhr"); ok = warte(O, "chatMsgs(%r).then(l=>l.length>=2)" % ih, 40) and warte(O, "who(%r)==='Mara'" % ih, 40)
+    # Notfall-Kontakt sperrt das Löschen
+    O.evaluate("me.nk=[{id:%r,s:'a'.repeat(64),r:'',st:'ask'}];save()" % ih); kopf(O, ih); O.locator("#kweg17").scroll_into_view_if_needed(); bild(O, "01-kontakt"); O.click("#kweg17"); O.wait_for_timeout(300); f1 = O.inner_text("#fen14"); bild(O, "02-notfall-sperre"); O.evaluate("fensterZu14();me.nk=[];save()")
+    O.click("#kweg17"); O.wait_for_timeout(300); f2 = O.inner_text("#fen14"); bild(O, "03-loeschen"); O.click("#fen14 .nkr16"); warte(O, "!open&&!$('home').hidden", 20); O.wait_for_timeout(700)
+    r = O.evaluate("(()=>{list();return [weg17(%r),konten17().length,!!(me.verified||{})[%r],!!(me.profiles||{})[%r],who(%r),$('contacts').innerText.includes('Mara')||$('chats').innerText.includes('Mara')]})()" % (ih, ih, ih, ih)); n = dbn(O, ih); roh = O.evaluate("tx('msgs','readonly',o=>o.getAll()).then(async l=>(await Promise.all(l.map(unseal))).filter(x=>x.chat===%r).length)" % ih)
+    pruef("N46.1", "Kontakt löschen: Chat, Name und Verifizierung sind vom Gerät weg, der Kontakt steht in keiner Liste. Ein Notfall-Kontakt muss zuerst dort entfernt werden", all(g) and ok and "Entferne die Person zuerst dort" in f1 and "wird nicht benachrichtigt" in f2 and r == [True, 1, False, False, ih, False] and n == 0 and roh == 0, f"{g} {ok} {f1!r} {f2!r} {r} {n} {roh}")
+    # Die Person merkt nichts und schreibt weiter: Es kommt als Anfrage an, mehrere Nachrichten, kein Foto
+    H.evaluate("tab&&0"); still = H.evaluate("[$('peersub').textContent,!$('fen14').hidden,canWrite(open,open.id)]"); sag(H, "Hallo nochmal"); H.wait_for_timeout(1500); sag(H, "Hast du gelöscht?"); H.wait_for_timeout(1500)
+    an = warte(O, "!!(me.pending||{})[%r]&&!weg17(%r)" % (ih, ih), 40) and warte(O, "chatMsgs(%r).then(l=>l.length===2)" % ih, 40); O.evaluate("chat(%r)" % ih); O.wait_for_timeout(1500); t = O.inner_text("#chat"); sicht = O.evaluate("[!$('reqbar').hidden,$('send').hidden,!!document.querySelector('.anf17')]"); bild(O, "04-anfrage")
+    gel = H.evaluate("chatMsgs(%r).then(l=>{const x=l.at(-1);return [!!x.fail,!!Object.values(x.st)[0].dv,!!Object.values(x.st)[0].rd]})" % io)
+    pruef("N46.2", "Schreibt die gelöschte Person weiter, erscheint das als neue Anfrage ohne Namen und Bild. Sie erfährt nichts, auch nicht durch Haken", "Verifiziert" in still[0] and still[1:] == [False, True] and an and "Neue Anfrage" in t and ih in t and "Mara" not in t and "Hallo nochmal" in t and sicht == [True] * 3 and gel == [False, False, False], f"{still} {an} {t!r} {sicht} {gel}")
+    # Ablehnen: still weg, neue Nachricht ist wieder eine Anfrage; annehmen und neu verifizieren geht
+    O.click("#reqno"); ab = warte(O, "!open&&weg17(%r)&&!(me.pending||{})[%r]" % (ih, ih), 20) and warte(O, "chatMsgs(%r).then(l=>l.length===0)" % ih, 10); sag(H, "Noch da?"); neu = warte(O, "!!(me.pending||{})[%r]" % ih, 40); O.evaluate("chat(%r)" % ih); O.wait_for_timeout(1000); O.click("#reqok"); O.wait_for_timeout(600); offen = O.evaluate("[$('reqbar').hidden,!document.querySelector('.anf17'),!(me.pending||{})[%r]]" % ih)
+    H.evaluate("info(false)"); gegenseitig_pruefen(O, H, io, ih); beide = warte(O, "gut16(%r)" % ih, 60); O.evaluate("chat(%r)" % ih); H.evaluate("chat(%r)" % io); O.wait_for_timeout(1200); sag(O, "Jetzt wieder"); hin = warte(H, "chatMsgs(%r).then(l=>l.at(-1).text==='Jetzt wieder')" % io, 40); sag(H, "Super"); her = warte(O, "chatMsgs(%r).then(l=>l.at(-1).text==='Super')" % ih, 40); name = warte(O, "who(%r)==='Mara'" % ih, 40); pq = O.evaluate("pqState(%r)" % ih)
+    pruef("N46.3", "Anfrage ablehnen entfernt sie still, die nächste Nachricht ist wieder eine Anfrage. Nach Annehmen und neuem Verifizieren läuft der Chat in beide Richtungen, Name und Quantenschutz sind wieder da", ab and neu and offen == [True] * 3 and beide and hin and her and name and pq == "yes", f"{ab} {neu} {offen} {beide} {hin} {her} {name} {pq}")
+    # Löschen und blockieren
+    kopf(O, ih); O.click("#kweg17"); O.locator("#fen14 button", has_text="Löschen und blockieren").click(); warte(O, "!open", 20); sag(H, "Kommt das an?"); O.wait_for_timeout(9000); bl = O.evaluate("[!!me.blocked[%r],weg17(%r),!(me.pending||{})[%r]]" % (ih, ih, ih)) + [dbn(O, ih)]
+    O.evaluate("tab('settings');page('security')"); O.wait_for_timeout(500); liste = O.inner_text("#blockedlist"); O.evaluate("setBlock(%r,false);home();tab('chats')" % ih)
+    pruef("N46.4", "Löschen und blockieren: Es kommt nichts mehr an, die ID steht unter Blockierte Kontakte", bl == [True, True, True, 0] and ih in liste, f"{bl} {liste!r}")
+    # Gelöschte ID im Einzelchat und in der Gruppe
+    J.evaluate("chat(%r)" % ih); H.evaluate("chat(%r)" % ij); J.wait_for_timeout(800); gid = J.evaluate("(async()=>{const g=randomId();me.groups={...me.groups,[g]:{name:'Training',members:[me.id,%r,%r]}};save();list();await chat(g);await post(open,'Gruppe „Training“ erstellt');return g})()" % (io, ih))
+    warte(O, "!!(me.groups||{})[%r]" % gid, 40); warte(H, "!!(me.groups||{})[%r]" % gid, 40)
+    O.evaluate("home()"); H.evaluate("home()"); gegenseitig_pruefen(O, H, io, ih); warte(O, "gut16(%r)" % ih, 60)
+    J.evaluate("chat(%r)" % ih); H.evaluate("chat(%r)" % ij); J.wait_for_timeout(800); sag(J, "Hallo Mara"); warte(H, "chatMsgs(%r).then(l=>l.length>0)" % ij, 40)
+    H.evaluate("(async()=>{await api('delete_account',auth());window.__del=1})()"); weg = warte(H, "window.__del===1", 20); H.context.close()
+    sag(J, "Kommt das noch an?"); da = warte(J, "!$('fortbar').hidden", 30); J.wait_for_timeout(500); ft = J.inner_text("#fortbar"); er = J.inner_text("#error"); bild(J, "05-id-weg"); zu = J.evaluate("[$('send').hidden,fort17(%r)]" % ih)
+    J.evaluate("home();chat(%r)" % ih); J.wait_for_timeout(2500); bleibt = J.evaluate("!$('fortbar').hidden&&fort17(%r)" % ih)
+    pruef("N46.5", "Hat jemand seine ID gelöscht, sagt der Chat das mit einer Karte, ohne Server-Fehler. Schreiben geht nicht mehr, der Verlauf bleibt", weg and da and "Diese ID gibt es nicht mehr" in ft and "bis du ihn löschst" in ft and "Server-Fehler" not in er and zu == [True, True] and bleibt, f"{weg} {da} {ft!r} {er!r} {zu} {bleibt}")
+    J.evaluate("chat(%r)" % gid); O.evaluate("chat(%r)" % gid); J.wait_for_timeout(1500); sag(J, "Training fällt aus"); ka = warte(O, "chatMsgs(%r).then(l=>l.some(x=>x.text==='Training fällt aus'))" % gid, 40); sag(O, "Alles klar"); kb = warte(J, "chatMsgs(%r).then(l=>l.some(x=>x.text==='Alles klar'))" % gid, 40); O.wait_for_timeout(1500)
+    st = [P.evaluate("chatMsgs(%r).then(l=>l.filter(x=>x.mine&&(x.fail||stuck(x))).length)" % gid) for P in (J, O)]; hk = J.evaluate("[...document.querySelectorAll('#msgs .msg.me .tick')].at(-1).textContent"); J.evaluate("info(true)"); J.wait_for_timeout(600); mg = J.inner_text("#gview"); bild(J, "06-gruppe-id-weg")
+    pruef("N46.6", "Gruppe mit einem gelöschten Mitglied: Nachrichten gehen an die anderen und gelten als gesendet, das Mitglied ist als gelöscht gekennzeichnet", ka and kb and st == [0, 0] and hk == "✓✓" and "ID gelöscht" in mg, f"{ka} {kb} {st} {hk} {mg!r}")
+    # Gruppenname ändern: neuer Stand gewinnt, ältere Fassungen drehen ihn nicht zurück
+    J.click("#gedit14"); J.fill("#gn17", "Training Dienstag"); J.fill("#fen14 textarea", "Treffpunkt und Zeiten"); bild(J, "07-gruppe-name"); J.locator("#fen14 .kn14", has_text="Speichern").click(); gn = warte(O, "me.groups[%r].name==='Training Dienstag'&&me.groups[%r].d==='Treffpunkt und Zeiten'" % (gid, gid), 40); O.wait_for_timeout(1500); kopf_ = O.inner_text("#peer"); sy = O.evaluate("[...document.querySelectorAll('#msgs .msg.sys')].map(x=>x.innerText).join('|')"); bild(O, "08-gruppe-neu")
+    alt = O.evaluate("(()=>{const g=me.groups[%r],w=[(g.w||[0,0])[0],(g.w||[0,0])[1]+1];learnGroup({g:%r,n:'Training',m:g.members,u:true,w,d:g.d},%r);return me.groups[%r].name})()" % (gid, gid, ij, gid)); fremd = O.evaluate("(()=>{const g=me.groups[%r];learnGroup({g:%r,n:'Gekapert',nv:99,m:g.members,u:true,w:[9,9]},%r);return [me.groups[%r].name,(()=>{$('gedit14').hidden=false;info(true);return $('gedit14').hidden})()]})()" % (gid, gid, ih, gid))
+    pruef("N47.1", "Gruppenname ändern: kommt bei allen an, auch in der Kopfzeile. Eine ältere Version stellt ihn nicht zurück, Mitglieder ohne Admin-Recht können ihn nicht ändern", gn and "Training Dienstag" in kopf_ and "Gruppenname geändert" in sy and alt == "Training Dienstag" and fremd == ["Training Dienstag", True], f"{gn} {kopf_!r} {sy!r} {alt} {fremd}")
+    # Verlassen löscht den Verlauf wirklich, auch Reste früherer Versionen
+    O.evaluate("putMsg({mid:'x:alt',u:'alt',chat:'AAAABBBBCCCCDDDD',peer:%r,mine:false,text:'Altlast',at:Date.now()})" % ij); O.evaluate("chat(%r).then(()=>info(true))" % gid); O.wait_for_timeout(800); vor = dbn(O, gid); O.evaluate("$('leave').onclick()&&0"); O.wait_for_selector("#confirm:not([hidden])"); vt = O.inner_text("#confirm"); O.click("#cfok"); raus = warte(O, "!open&&!me.groups[%r]" % gid, 40); warte(O, "chatMsgs(%r).then(l=>l.length===0)" % gid, 10); O.evaluate("home()"); O.wait_for_timeout(1500); nach = dbn(O, gid); rest = dbn(O, "AAAABBBBCCCCDDDD"); noch = O.evaluate("chatMsgs(%r).then(l=>l.length)" % ij); jm = warte(J, "!me.groups[%r].members.includes(%r)" % (gid, io), 40)
+    pruef("N47.2", "Gruppe verlassen geht auch mit gelöschtem Mitglied und löscht den Verlauf aus der Datenbank, alte Reste ebenso. Andere Chats bleiben", vor > 0 and "Verlauf wird auf deinem Gerät gelöscht" in vt and raus and nach == 0 and rest == 0 and jm, f"{vor} {vt!r} {raus} {nach} {rest} {noch} {jm}")
+    # Kontakt mit gelöschter ID entfernen: ganz weg, auch die Schlüssel
+    J.evaluate("chat(%r)" % ih); J.wait_for_timeout(800); J.click("#fortgo"); J.wait_for_timeout(300); fw = J.inner_text("#fen14"); J.click("#fen14 .nkr16"); warte(J, "!open", 20); J.wait_for_timeout(500); lw = J.evaluate("[weg17(%r),konten17().includes(%r)]" % (ih, ih)); J.context.close(); O.context.close()
+    pruef("N46.7", "Kontakt mit gelöschter ID lässt sich aus der Karte heraus löschen", "Löschen und blockieren" not in fw and lw == [True, False], f"{fw!r} {lw}")
+    # ---------- N48 Mehrere Nachrichten auswählen ----------
+    db("with x as (delete from public.rate_log returning 1) select count(*) from x")  # Bremse für neue IDs pro Stunde: hier kommen alle Geräte von einer Adresse
+    def paar(X, Y, ix, iy):
+        X.evaluate("home();addContact(%r)" % iy); Y.evaluate("home();addContact(%r)" % ix); gegenseitig_pruefen(X, Y, ix, iy)
+        return warte(X, "gut16(%r)" % iy, 60) and warte(Y, "gut16(%r)" % ix, 60)
+    def pwf(X, w): X.wait_for_selector("#pwf17"); X.fill("#pwf17", w); X.evaluate("document.querySelector('#fen14 .pw17').requestSubmit()"); X.wait_for_timeout(1500)
+    def bild(P, n):
+        d = os.environ.get("BILD17")
+        if d: P.wait_for_timeout(700); P.screenshot(path=f"{d}/{n}.png")
+    def dbn(P, k): return P.evaluate("chatMsgs(%r).then(l=>l.length)" % k)
+    def kopf(P, k): P.evaluate("chat(%r).then(()=>info(true))" % k); P.wait_for_timeout(900)
+    def tipp(P, i): P.locator("#msgs .wl17 button").nth(i).click(); P.wait_for_timeout(150)
+    def pin(P, w, w2=None):
+        if w2 is None: P.wait_for_selector("#clp17"); P.fill("#clp17", w)
+        else: P.wait_for_selector("#cln17"); P.fill("#cln17", w); P.fill("#clw17", w2)
+        P.evaluate("document.querySelector('#fen14 .pw17').requestSubmit()"); P.wait_for_timeout(1600)
+    _, O = browser(b, "O"); io = anlegen(O); _, H = browser(b, "H"); ih = anlegen(H); _, J = browser(b, "J"); ij = anlegen(J); g = [paar(O, H, io, ih), paar(O, J, io, ij)]
+    for P in (O, H, J): P.evaluate("rgEnde16();home()")
+    O.evaluate("me.nick={[%r]:'Mara',[%r]:'Jonas'};save();chat(%r)" % (ih, ij, ih)); H.evaluate("chat(%r)" % io); O.wait_for_timeout(1200)
+    for X, x in ((H, "Eins von Mara"), (O, "Zwei von mir"), (H, "Drei von Mara"), (O, "Vier von mir"), (O, "Fünf von mir")): sag(X, x); X.wait_for_timeout(1300)
+    warte(O, "document.querySelectorAll('#msgs .msg').length===5", 30); O.wait_for_timeout(800)
+    bx = O.evaluate("(()=>{const r=document.querySelectorAll('#msgs .msg')[2].getBoundingClientRect();return [r.left+40,r.top+r.height/2]})()"); O.mouse.move(*bx); O.mouse.down(); O.wait_for_timeout(900); O.mouse.up(); O.wait_for_timeout(700); bild(O, "10-menue"); O.click("#mehr17"); O.wait_for_timeout(300)
+    s1 = O.inner_text("#wahl17n"); bl = O.evaluate("document.querySelectorAll('#msgs .msg')[1].getBoundingClientRect()"); O.mouse.click(bl["x"] + 10, bl["y"] + bl["height"] / 2); O.wait_for_timeout(300); s2 = O.inner_text("#wahl17n"); bild(O, "11-auswahl"); men = O.evaluate("$('sheet').hidden")
+    O.click("#wahl17a"); s3 = O.inner_text("#wahl17n"); O.click("#wahl17a"); s4 = O.evaluate("[$('wahl17n').textContent,$('wahl17l').disabled]"); O.evaluate("zurueck14()"); zu = O.evaluate("!wahl17&&$('wahl17k').hidden") if False else O.evaluate("$('wahl17k').hidden&&!$('chat').classList.contains('w17')")
+    pruef("N48.1", "Mehrere auswählen: über das Nachrichten-Menü, Tippen auf die Nachricht wählt aus statt das Menü zu öffnen, Alle an und ab, die Zurück-Taste beendet es", all(g) and s1 == "1 ausgewählt" and s2 == "2 ausgewählt" and men and s3 == "5 ausgewählt" and s4 == ["Auswählen", True] and zu, f"{g} {s1} {s2} {men} {s3} {s4} {zu}")
+    def waehl(P, *n): P.evaluate("$('msgs').querySelector('.wl17')||0"); P.evaluate("msgTap({target:document.querySelectorAll('#msgs .msg')[%d]})" % n[0]); P.click("#mehr17"); P.wait_for_timeout(200); [tipp(P, i) for i in n[1:]]
+    J.evaluate("home()"); waehl(O, 0, 3); O.click("#wahl17w"); O.wait_for_selector("#cardpick:not([hidden])"); O.wait_for_timeout(300); bild(O, "12-weiterleiten"); O.locator("#cplist .mrow", has_text="Jonas").click(); w1 = warte(J, "chatMsgs(%r).then(l=>l.map(x=>x.text).join('|')==='Eins von Mara|Vier von mir')" % io, 40)
+    O.evaluate("chat(%r)" % ih); O.wait_for_timeout(900); waehl(O, 0, 1); O.click("#wahl17l"); O.wait_for_timeout(800); l1 = dbn(O, ih); un = O.inner_text("#undo15"); O.click("#undo15 button"); O.wait_for_timeout(1000); l2 = dbn(O, ih); lh = dbn(H, io)
+    waehl(O, 1, 3, 4); O.click("#wahl17l"); O.wait_for_timeout(400); fw = O.inner_text("#fen14"); bild(O, "13-fuer-alle"); O.click("#fen14 .nkr16"); fa = warte(H, "chatMsgs(%r).then(l=>l.map(x=>x.text).join('|')==='Eins von Mara|Drei von Mara')" % io, 40) and dbn(O, ih) == 2
+    pruef("N48.2", "Mehrere weiterleiten in der richtigen Reihenfolge. Löschen nur bei mir mit Rückgängig, nur eigene Nachrichten auch für alle", w1 and l1 == 3 and "2 Nachrichten gelöscht" in un and l2 == 5 and lh == 5 and "Für alle löschen" in fw and "Nur bei mir löschen" in fw and fa, f"{w1} {l1} {un!r} {l2} {lh} {fw!r} {fa}")
+    # ---------- N49 Chat-Schloss ----------
+    kopf(O, ih); O.click("#cs17"); O.wait_for_timeout(300); bild(O, "20-sperren"); O.locator("#fen14 .z14", has_text="Eigene PIN für jeden").click(); pin(O, "111111", "111111"); e1 = O.inner_text("#error"); pin(O, "4826", "4826"); an = O.evaluate("[clAn17(%r),me.cl.a,$('cs17s').textContent]" % ih); O.evaluate("home()"); O.wait_for_timeout(700)
+    li = O.evaluate("[$('chats').innerText.includes('Mara'),!$('lockrow').hidden,$('lockrow').innerText.replace(/\\s+/g,' ').trim(),$('contacts').innerText.includes('Eins')||$('contacts').innerText.includes('Drei')]"); bild(O, "21-liste")
+    O.fill("#q", "Drei von"); O.wait_for_timeout(900); su = O.evaluate("[$('msghits').hidden,$('msghitlist').innerText]"); O.fill("#q", ""); O.wait_for_timeout(400); roh = O.evaluate("JSON.stringify(me.cl)"); klar = O.evaluate("localStorage.getItem(STORE)")
+    pruef("N49.1", "Chat sperren: verschwindet aus Liste, Suche und Vorschau, es bleibt nur „Gesperrte Chats“ mit Anzahl. Zu einfache PINs werden abgelehnt, die PIN steht nirgends im Klartext", "zu leicht" in e1 and an == [True, 1, "An"] and li == [False, True, "Gesperrte Chats 1", False] and su[0] and "4826" not in roh and '"cl"' not in klar, f"{e1!r} {an} {li} {su} {roh[:200]}")
+    sag(H, "Neu und geheim"); un1 = warte(O, "$('lockrow').innerText.includes('neu')", 40); leck = O.evaluate("document.body.innerText.includes('geheim')")
+    kopf(O, ij); O.click("#cs17"); O.wait_for_timeout(300); pin(O, "4826", "4826"); e2 = O.inner_text("#error"); pin(O, "7391", "7391"); O.evaluate("home()"); O.wait_for_timeout(500)
+    O.click("#lockrow"); O.wait_for_timeout(300); fn = O.inner_text("#fen14"); bild(O, "22-pin"); pin(O, "9999"); e3 = O.inner_text("#error"); nz = O.evaluate("!open"); pin(O, "4826"); warte(O, "!!open", 10); wer = O.evaluate("open&&open.id"); O.evaluate("home()"); O.wait_for_timeout(500); O.evaluate("void chat(%r).catch(()=>{})" % ih); O.wait_for_selector("#clp17"); pin(O, "7391"); falsch = O.evaluate("!open"); O.evaluate("fensterZu14()"); O.wait_for_timeout(300); fe = O.inner_text("#error")
+    pruef("N49.2", "Eigene PINs: jede öffnet nur ihren Chat, das Fenster nennt keinen Namen, doppelte PINs gehen nicht. Nach dem Verlassen ist der Chat wieder zu, auch von anderen Stellen aus", un1 and not leck and "gehört schon zu einem anderen" in e2 and "Mara" not in fn and "Jonas" not in fn and "Falsche PIN" in e3 and nz and wer == ih and falsch, f"{un1} {leck} {e2!r} {fn!r} {e3!r} {nz} {wer} {falsch} {fe!r}")
+    O.evaluate("chat(%r).then(()=>home()).catch(()=>{});0" % ih) if False else None
+    # Vergessen und Wechsel auf eine PIN, beides nur mit App-Passwort
+    O.click("#lockrow"); O.wait_for_selector("#clp17"); O.locator("#fen14 button", has_text="PIN vergessen?").click(); pwf(O, "falsch-falsch"); vf = O.evaluate("!!$('pwf17')"); pwf(O, PW); O.wait_for_timeout(300); fv = O.inner_text("#fen14"); O.locator("#fen14 .z14", has_text="Jonas").click(); pin(O, "5264", "5264"); O.click("#lockrow"); pin(O, "5264"); warte(O, "!!open", 10); vw = O.evaluate("open&&open.id"); O.evaluate("home();tab('settings');page('security')"); O.wait_for_timeout(500); bild(O, "23-sicherheit"); s0 = O.inner_text("#cl17s"); O.click("#cl17"); O.wait_for_timeout(300); bild(O, "24-verwalten")
+    O.locator("#fen14 .z14", has_text="Eine PIN für alle").click(); pwf(O, PW); pin(O, "8305", "8305"); s1 = O.inner_text("#cl17s"); O.evaluate("tab('chats')"); O.wait_for_timeout(400); O.click("#lockrow"); pin(O, "4826"); alt = O.evaluate("!!$('clp17')"); pin(O, "8305"); O.wait_for_timeout(400); auf = O.evaluate("[$('chats').innerText.includes('Mara')&&$('chats').innerText.includes('Jonas'),$('lockrow').innerText.trim()]"); bild(O, "25-offen"); O.locator("#chats .contact", has_text="Mara").click(); warte(O, "!!open", 10); O.wait_for_timeout(500); O.evaluate("home()"); O.wait_for_timeout(600); da = O.evaluate("$('chats').innerText.includes('Mara')"); O.click("#lockrow"); O.wait_for_timeout(300); zu = O.evaluate("!$('chats').innerText.includes('Mara')")
+    pruef("N49.3", "PIN vergessen und Wechsel auf eine PIN für alle gehen nur mit dem App-Passwort. Danach öffnet eine PIN alle gesperrten Chats, die alten gelten nicht mehr", vf and "Für welchen Chat" in fv and vw == ij and s0 == "Eigene PINs" and s1 == "Eine PIN" and alt and auf == [True, "Alle Chats"] and da and zu, f"{vf} {fv!r} {vw} {s0} {s1} {alt} {auf} {da} {zu}")
+    kopfp = O.evaluate("void chat(%r).then(()=>info(true)).catch(()=>{})" % ih); pin(O, "8305"); O.wait_for_timeout(600); O.click("#cs17"); O.wait_for_timeout(300); bild(O, "26-schloss"); O.locator("#fen14 .z14", has_text="Sperre aufheben").click(); pwf(O, PW); frei = O.evaluate("[clAn17(%r),$('cs17s').textContent]" % ih); O.evaluate("home();lock()"); O.wait_for_timeout(1500); O.fill("#pin", PW); O.evaluate("$('unlock').requestSubmit()"); warte(O, "!!priv&&!$('home').hidden", 40); O.wait_for_timeout(700); nl = O.evaluate("[$('chats').innerText.includes('Mara'),$('chats').innerText.includes('Jonas'),$('lockrow').innerText.replace(/\\s+/g,' ').trim()]")
+    O.click("#lockrow"); O.wait_for_selector("#clp17"); fk = []
+    for k in range(5):
+        if O.evaluate("!$('clp17')"): break
+        O.fill("#clp17", "26%02d" % (k + 40)); O.evaluate("document.querySelector('#fen14 .pw17').requestSubmit()"); O.wait_for_timeout(1500)
+    sp = warte(O, "!$('lock').hidden&&!priv", 20); O.wait_for_timeout(500); O.fill("#pin", PW); O.evaluate("$('unlock').requestSubmit()"); warte(O, "!!priv&&!$('home').hidden", 40)
+    pruef("N49.4", "Sperre aufheben braucht das Passwort, das Schloss übersteht einen Neustart, fünf falsche PINs sperren die ganze App", frei == [False, "Aus"] and nl == [True, False, "Gesperrte Chats 1"] and sp, f"{frei} {nl} {sp}")
+    # ---------- N50 Kontakt auf Zeit ----------
+    H.evaluate("chat(%r)" % io); kopf(O, ih); O.click("#kz17"); O.wait_for_timeout(300); fz = O.inner_text("#fen14"); O.locator("#fen14 .z14", has_text="1 Woche").click(); bild(O, "30-auf-zeit"); O.click("#fen14 .nka16"); O.wait_for_timeout(400); z1 = O.inner_text("#kz17s"); O.evaluate("info(false)"); O.wait_for_timeout(600); z2 = O.inner_text("#peersub"); bild(O, "31-chat-kopf")
+    O.evaluate("me.kzeit[%r].t=Date.now()+1500;save()" % ih); wegz = warte(O, "!open&&weg17(%r)" % ih, 20); O.wait_for_timeout(500); nz = dbn(O, ih); to = O.inner_text("#toast"); sag(H, "Bist du noch da?"); az = warte(O, "!!(me.pending||{})[%r]&&!(me.kzeit||{})[%r]" % (ih, ih), 40)
+    pruef("N50.1", "Kontakt auf Zeit: Frist wählbar, der Chat zeigt den Rest an, nach Ablauf sind Kontakt und Chat weg. Schreibt die Person danach, ist es eine Anfrage", all(x in fz for x in ("1 Tag", "1 Woche", "1 Monat", "nicht benachrichtigt")) and z1 == "Noch 7 Tage" and "Noch 7 Tage" in z2 and wegz and nz == 0 and "wie eingestellt gelöscht" in to and az, f"{fz!r} {z1} {z2} {wegz} {nz} {to!r} {az}")
+    # ---------- N51 Höchster Schutz ----------
+    ab = O.evaluate("[!!me.hs,setting('hideMsgs'),setting('decoy'),clKeys17().length]"); O.evaluate("me.readReceipts=true;delete me.preview;me.lockAfter='300';me.jitter=true;save();home();tab('settings');page('security')"); O.wait_for_timeout(500); O.click("#hs17"); O.wait_for_timeout(500); bild(O, "40-hoechster-aus"); O.locator("#s14in label.z14 input").click(); O.wait_for_timeout(700); bild(O, "41-hoechster-an")
+    k = "['lockAfter','hideMsgs','preview','blockUnknown','readReceipts','typing','decoy','jitter'].map(x=>String(setting(x)??false)).join()"; v1 = O.evaluate(k + "+'|'+me.idleLock+'|'+$('hs17s').textContent"); ro = O.evaluate("[!!me.wipeAt,!!me.panicOn,(me.nk||[]).length]")
+    O.locator("#s14in label.z14 input").click(); O.wait_for_selector("#pwf17"); O.evaluate("fensterZu14()"); O.wait_for_timeout(300); noch = O.evaluate("!!me.hs&&document.querySelector('#s14in label.z14 input').checked"); O.locator("#s14in label.z14 input").click(); pwf(O, PW); v2 = O.evaluate(k + "+'|'+(me.idleLock||'0')+'|'+$('hs17s').textContent+'|'+('preview' in me)")
+    pruef("N51.1", "Höchster Schutz stellt alles auf einmal ein, schaltet nichts ein, was von selbst löscht, und stellt beim Ausschalten mit Passwort die vorherigen Einstellungen wieder her", ab[0] is False and v1 == "0,true,false,true,false,false,true,true|60|An" and ro == [False, False, 0] and noch and v2 == "300,false,true,false,true,false,false,true|0|Aus|false", f"{ab} {v1} {ro} {noch} {v2}")
+    # Hell, große Schrift, Englisch
+    if os.environ.get("BILD17"):
+        O.evaluate("seiteWeg14();me.theme='light';me.font='130';save();look();home();tab('chats');chat(%r)" % ih); O.wait_for_timeout(900); bild(O, "50-hell-anfrage"); O.evaluate("$('reqok').click()"); kopf(O, ih); bild(O, "51-hell-kontakt"); O.click("#kweg17"); bild(O, "52-hell-loeschen"); O.evaluate("fensterZu14();fortSetz(%r);info(false)" % ih); bild(O, "53-hell-id-weg"); O.evaluate("home();tab('settings');page('security');hsSeite()"); bild(O, "54-hell-schutz")
+    for V in (O, H, J): V.context.close()
+    # ---------- N52 Zusammenspiel: Notfallschutz, gemeinsame Gruppe, Hintergrund ----------
+    db("with x as (delete from public.rate_log returning 1) select count(*) from x")  # Bremse für neue IDs pro Stunde: hier kommen alle Geräte von einer Adresse
+    def paar(X, Y, ix, iy):
+        X.evaluate("home();addContact(%r)" % iy); Y.evaluate("home();addContact(%r)" % ix); gegenseitig_pruefen(X, Y, ix, iy)
+        return warte(X, "gut16(%r)" % iy, 60) and warte(Y, "gut16(%r)" % ix, 60)
+    def helfer(X, Y, ix, iy):
+        X.evaluate("nkSeite()"); X.locator("#s14in .z14", has_text="Kontakt hinzufügen").click(); X.locator("#fen14 .z14", has_text=iy).click(); warte(Y, "!!(me.nkAsk||{})[%r]" % ix, 40); Y.evaluate("chat(%r)" % ix); Y.wait_for_selector("#fen14 .nka16"); Y.click("#fen14 .nka16"); warte(X, "me.nk.find(k=>k.id===%r).st==='yes'" % iy, 40)
+        X.evaluate("nkSeite()"); X.locator("#s14in .z14", has_text=iy).click(); X.wait_for_selector("#s14in .nkc16", timeout=30000); X.evaluate("seiteWeg14()"); Y.evaluate("home()")
+    _, O = browser(b, "O"); io = anlegen(O); _, H = browser(b, "H"); ih = anlegen(H); g = [paar(O, H, io, ih)]
+    for P in (O, H): P.evaluate("rgEnde16();home()")
+    helfer(O, H, io, ih); O.evaluate("hrSpeichern({l:[%r],t:'Bitte ruf mich an',c:'hilfe-44x'})" % ih); hr = warte(H, "!!(me.hrFrom||{})[%r]" % io, 40) and warte(O, "me.hr.l[%r].ok===1" % ih, 40)
+    O.evaluate("seiteWeg14();fensterZu14();chat(%r)" % ih); O.wait_for_timeout(600); gid = O.evaluate("(async()=>{const g=randomId();me.groups={...me.groups,[g]:{name:'Verein',members:[me.id,%r]}};save();list();await chat(g);await post(open,'Gruppe „Verein“ erstellt');return g})()" % ih); warte(H, "!!(me.groups||{})[%r]" % gid, 40)
+    H.evaluate("chat(%r).then(()=>info(true))" % io); H.wait_for_timeout(900); H.click("#kweg17"); H.wait_for_timeout(300); f = H.inner_text("#fen14"); H.click("#fen14 .nkr16"); w = warte(H, "!open&&weg17(%r)" % io, 30); nk = warte(O, "!(me.nk||[]).length", 40); slots = db("select count(*) from public.helper_slots")[0][0]
+    pruef("N52.1", "Löscht ein Notfall-Kontakt mich, sagt seine App das vorher und ich werde informiert. Es bleibt kein toter Notfall-Platz zurück", all(g) and "Du bist Notfall-Kontakt von" in f and "nicht benachrichtigt" not in f and w and nk and slots == 0, f"{g} {f!r} {w} {nk} {slots}")
+    O.evaluate("chat(%r)" % gid); O.wait_for_timeout(900); sag(O, "Hallo Verein"); a = warte(H, "chatMsgs(%r).then(l=>l.some(x=>x.text==='Hallo Verein'))" % gid, 40); keine = H.evaluate("!(me.pending||{})[%r]&&weg17(%r)" % (io, io)); H.evaluate("chat(%r)" % gid); H.wait_for_timeout(1200); sag(H, "Hallo zurück"); z = warte(O, "chatMsgs(%r).then(l=>l.some(x=>x.text==='Hallo zurück'))" % gid, 40)
+    pruef("N52.2", "In einer gemeinsamen Gruppe schreiben beide nach dem Löschen des Kontakts normal weiter", a and keine and z, f"{a} {keine} {z}")
+    H.evaluate("home()"); O.evaluate("home();lock()"); O.wait_for_timeout(1500); O.fill("#pin", "hilfe-44x"); O.evaluate("$('unlock').requestSubmit()"); ruf = warte(H, "!$('fen14').hidden&&$('fen14').innerText.includes('braucht Hilfe')", 60); H.wait_for_timeout(300); H.evaluate("fensterZu14()"); da = H.evaluate("[!!(me.pending||{})[%r],!weg17(%r)]" % (io, io))
+    pruef("N52.3", "Ein stiller Hilferuf kommt auch von jemandem an, dessen Kontakt ich gelöscht habe", hr and ruf and da == [True, True], f"{hr} {ruf} {da}")
+    # Gesperrte Gruppe schließt sich im Hintergrund, auch wenn die App selbst offen bleibt
+    H.evaluate("me.lockAfter='-1';save();chat(%r).then(()=>info(true))" % gid); H.wait_for_timeout(900); H.click("#cs17"); H.wait_for_selector("#cln17"); H.fill("#cln17", "7204"); H.fill("#clw17", "7204"); H.evaluate("document.querySelector('#fen14 .pw17').requestSubmit()"); warte(H, "clAn17(%r)" % gid, 20)
+    off = H.evaluate("!!open"); H.evaluate("Object.defineProperty(document,'hidden',{get:()=>true,configurable:true});document.dispatchEvent(new Event('visibilitychange'))"); H.wait_for_timeout(600); H.evaluate("Object.defineProperty(document,'hidden',{get:()=>false,configurable:true});document.dispatchEvent(new Event('visibilitychange'))"); H.wait_for_timeout(800); zu = H.evaluate("[!open,!!priv,!clAuf.size,$('chats').innerText.includes('Verein')]"); H.evaluate("fillStars()"); H.wait_for_timeout(300)
+    H.evaluate("removeGroup(%r)" % gid); H.wait_for_timeout(500); leer = H.evaluate("[!me.cl,$('lockrow').hidden]")
+    pruef("N52.4", "Ein geöffneter gesperrter Chat schließt sich, sobald die App in den Hintergrund geht. Mit der Gruppe verschwindet auch ihre Sperre", off and zu == [True, True, True, False] and leer == [True, True], f"{off} {zu} {leer}")
+    for V in (O, H): V.context.close()
+
     # ---------- N10 Falsches Passwort und Notfall-Code ----------
-    A.evaluate("home()"); A.evaluate("tab('settings')"); A.evaluate("page('security')"); A.wait_for_timeout(300); A.evaluate("$('panicbox').open=true")
+    A.evaluate("home()"); A.evaluate("tab('settings')"); A.evaluate("page('notfall')"); A.wait_for_timeout(300); A.evaluate("$('panicbox').open=true")
     A.fill("#panicpw", PW); A.fill("#panic1", "999999"); A.evaluate("$('panicform').requestSubmit()"); A.wait_for_timeout(4000)
     A.evaluate("lock()"); A.wait_for_timeout(2000)
     A.fill("#pin", "falsch-falsch"); A.click("#unlock .main"); A.wait_for_timeout(3000)
     pruef("N10.1", "Mit falschem Passwort bleibt die App gesperrt", A.is_visible("#lock") and not A.is_visible("#home"))
     A.fill("#pin", "999999"); A.click("#unlock .main"); A.wait_for_timeout(6000)
     rest = A.evaluate(GERAET_DUMP)
-    pruef("N10.2", "Der Notfall-Code löscht alles auf dem Handy (Speicher und Nachrichten-Datenbank)",
+    pruef("N10.2", "Der Notfall-Code löscht alles auf dem Gerät (Speicher und Nachrichten-Datenbank)",
           A.evaluate("!localStorage.getItem(STORE)") and not kommt_vor(rest, geheim) and ida not in rest)
 
     # ---------- N41 Speichern im Moment des Sperrens oder Leerens ----------
