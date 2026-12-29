@@ -17,6 +17,9 @@ VERMITTLER="https://oms-a.onemessagesecret.workers.dev"
 # --------------------------------------------------------
 echo "Basis (One Message 1.25):  $(sha256sum basis-1.25.txt | cut -c1-64)"
 echo "  erwartet:                aaa37b099ae9a271798a30660fdeda7e10d6ec7ac3d7af0580c13adb68fcbdd8"
+# Die zwei App-Symbole liegen als Text in symbole.json, weil manche Handys PNG-Dateien beim Hochladen verändern.
+python3 -I -c 'import base64,json
+for n,d in json.load(open("symbole.json")).items(): open(n,"wb").write(base64.b64decode(d))'
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/a"
 OMS_SUPPORT="$SUPPORT" OMS_SUPPORT_FP="$SUPPORT_FP" OMS_VERSION="$VERSION" OMS_BUILD="$BUILD" \
