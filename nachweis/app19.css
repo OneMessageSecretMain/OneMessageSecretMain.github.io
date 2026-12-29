@@ -1,0 +1,15 @@
+.f19{display:grid;gap:10px;margin:0 0 10px}
+.f19 .hri16{display:block;width:100%;box-sizing:border-box;min-height:52px;margin:0}
+.rot19{margin-top:22px}
+.rot19 .z14,.rot19 .z14 span,.rot19 .z14 .ic{color:var(--bad)}
+#s14in .er18 ol{margin:6px 0 4px}
+.contact:not(.unread) .title{font-weight:500}
+.contact:not(.unread) .last{color:var(--muted)}
+.contact.unread .title{font-weight:700;color:var(--text)}
+.contact.unread .title span{font-weight:700;color:var(--text)}
+.contact.unread .last{color:var(--text);font-weight:560}
+.contact.unread .when{color:var(--accent);font-weight:650}
+.contact.unread .badge{min-width:26px;height:26px;border-radius:13px;font-size:.86rem;font-weight:700;padding:0 8px}
+#zw19>span{display:block;flex:1}
+#zw19>em{font-style:normal;font-size:.95rem;font-weight:400;color:var(--muted);flex:none;margin-left:auto}
+#zw19>span>small{display:block;margin:2px 0 0;font-size:.84rem;line-height:1.35;font-weight:400;color:var(--muted)}

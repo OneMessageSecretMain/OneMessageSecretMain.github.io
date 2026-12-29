@@ -1,9 +1,9 @@
 # onemessagesecret: Nachweis App
 
-Geprüfte Datei: index.html, SHA-256 16d1c18f0b42e593f7f9c646c4b04f1810503d41bd7cd497d694700fc65013b9
+Geprüfte Datei: index.html, SHA-256 27d15b9dea4e3e6316d167cbdb757fe1a45720e5339e275cb4b4eaa826dc2397
 
-Zeit: 2026-12-27 12:19  
-Ergebnis: 175 von 175 bestanden
+Zeit: 2026-12-29 15:24  
+Ergebnis: 200 von 200 bestanden
 
 | Nr | Aussage | Ergebnis |
 |---|---|---|
@@ -122,7 +122,7 @@ Ergebnis: 175 von 175 bestanden
 | N34.6 | Gelöscht wird sofort wirklich, Rückgängig holt alles samt Datei zurück, nach 5 Sekunden ist auch der Zwischenspeicher leer | bestanden |
 | N34.7 | Dem Gerätespeicher sieht man nicht an, ob es einen Notfall-Code gibt: Das Feld ist immer gefüllt | bestanden |
 | N34.8 | Übertragungs-Datei: 16-stelliger Code mit Argon2id wie bei der Sicherung, keine ID im Dateinamen | bestanden |
-| N34.9 | Getarnt als Rechner steht nichts da, was die App verrät | bestanden |
+| N34.9 | Wer früher den getarnten Rechner benutzt hat, sieht das normale Passwort-Feld und kommt mit dem Passwort hinein | bestanden |
 | N35.5 | Nutzungsregeln und Datenschutz lassen sich vor dem Anlegen einer ID lesen, ohne Anfrage an den Server; nirgends steht mehr „Testversion“ | bestanden |
 | N35.1 | Eine Nachricht melden: Ohne Grund geht es nicht, mit geht genau diese Nachricht und keine andere | bestanden |
 | N35.2 | Eine Gruppe melden: Nachrichten gehen nur mit, wenn man es einschaltet. Eigene Gruppen und eigene Nachrichten lassen sich nicht melden | bestanden |
@@ -178,6 +178,31 @@ Ergebnis: 175 von 175 bestanden
 | N52.2 | In einer gemeinsamen Gruppe schreiben beide nach dem Löschen des Kontakts normal weiter | bestanden |
 | N52.3 | Ein stiller Hilferuf kommt auch von jemandem an, dessen Kontakt ich gelöscht habe | bestanden |
 | N52.4 | Ein geöffneter gesperrter Chat schließt sich, sobald die App in den Hintergrund geht. Mit der Gruppe verschwindet auch ihre Sperre | bestanden |
+| N53.1 | Der Verifizierungs-Code hat 30 zufällige Ziffern, jeder neue ist ein anderer, und er gilt 24 Stunden | bestanden |
+| N53.2 | Code und Prüf-Link lassen sich nicht in den Chat schicken, und vor der Verifizierung geht nur die eine erlaubte Text-Nachricht raus | bestanden |
+| N53.3 | Ein falscher Code verifiziert niemanden. Der richtige verifiziert beide auf einmal, danach geht der Chat | bestanden |
+| N53.4 | Der Code geht nie über die Server, auch nicht als Teil, und liegt danach nicht mehr auf dem Gerät | bestanden |
+| N53.5 | Ein benutzter Code gilt kein zweites Mal | bestanden |
+| N53.6 | Nach fünf falschen Eingaben ist der Code ungültig, auch der richtige geht dann nicht mehr | bestanden |
+| N53.7 | Hat jemand die Schlüssel ausgetauscht, passt auch der richtige Code nicht, und niemand wird verifiziert | bestanden |
+| N54.1 | Einmal-Foto: Schon beim Öffnen ist es gelöscht. Neu laden mitten beim Ansehen zeigt es nicht noch einmal | bestanden |
+| N54.2 | Einmal-Video: ohne Vorschaubild im Chat, einmal abspielbar, beim Öffnen sind die Daten schon gelöscht, danach nicht mehr antippbar | bestanden |
+| N54.3 | Der Absender sieht, dass es geöffnet wurde, und hat selbst keine Kopie | bestanden |
+| N55.1 | Reaktion mit jedem Emoji: Suche findet es, es kommt an und steht unter „Zuletzt verwendet“ | bestanden |
+| N55.2 | Als Reaktion zählt nur ein einzelnes Emoji, keine Texte und keine Zeichen der App | bestanden |
+| N55.3 | Foto zuschneiden auf 1:1 macht es wirklich quadratisch, und genau dieses Bild geht raus | bestanden |
+| N55.4 | Aufnahme anhalten, anhören, weiter aufnehmen, senden: Die Pause zählt nicht mit, und es kommt genau die Fassung an, die man anhören konnte | bestanden |
+| N55.5 | „Stimme verstellen“ ist bei neuen IDs aus | bestanden |
+| N56.1 | Gesperrte ID: Die App sagt es deutlich, der Verlauf bleibt lesbar, senden geht nicht mehr | bestanden |
+| N56.2 | Nach dem Entsperren geht alles wieder, ohne neu anzufangen | bestanden |
+| N57.1 | Höchster Schutz in sechs Schritten: Danach sind alle Einstellungen dafür an, Selbstlöschen bleibt aus, solange man es nicht wählt | bestanden |
+| N57.2 | Alle Erklärseiten zum Notfallschutz öffnen sich mit Schritten und „Gut zu wissen“ | bestanden |
+| N58.1 | Eigene Nachrichten sind in allen Farben und Designs gut lesbar (Kontrast mindestens 4,5) | bestanden |
+| N58.2 | Bei 320 Punkten Breite und Schrift 130 % ragt auf keiner Einstellungsseite etwas aus dem Bild | bestanden |
+| N58.3 | Der Rechner kommt nirgends mehr vor, und es steht überall 1.9 | bestanden |
+| N58.4 | Auch die Suche in den Einstellungen kennt ihn nicht mehr, dafür das Ablenk-Passwort | bestanden |
+| N59.1 | Ist der Update-Schutz verändert, sperrt sich die ganze App hinter einem Hinweis | bestanden |
+| N60.1 | Neue Nachrichten sind in der Chatliste gezählt und hervorgehoben, nach dem Lesen nicht mehr | bestanden |
 | N10.1 | Mit falschem Passwort bleibt die App gesperrt | bestanden |
 | N10.2 | Der Notfall-Code löscht alles auf dem Gerät (Speicher und Nachrichten-Datenbank) | bestanden |
 | N41.1 | Speichert die App genau beim Sperren, bleibt alles verschlüsselt. Beim Notfall-Löschen ist der Speicher sofort leer und bleibt es | bestanden |

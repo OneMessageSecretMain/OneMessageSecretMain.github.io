@@ -1,0 +1,24 @@
+@F[data-accent=pink]{--accent:#ff6fae!important;--accent2:#ff4f9a!important;--on:#2b0616!important;--mine:linear-gradient(135deg,#b8326f,#9c255b)!important;--minetext:#fff!important;--minemeta:rgba(255,255,255,.78)!important;--tickread:#ffd3e6!important}
+@F[data-accent=teal]{--accent:#40cbe0!important;--accent2:#22b3c9!important;--on:#02222a!important;--mine:linear-gradient(135deg,#0d7685,#09606d)!important;--minetext:#fff!important;--minemeta:rgba(255,255,255,.78)!important;--tickread:#c8f6ff!important}
+@F[data-accent=white]{--accent:#f2f2f7!important;--accent2:#d9d9de!important;--on:#111113!important;--mine:#e9e9ee!important;--minetext:#111113!important;--minemeta:rgba(17,17,19,.66)!important;--tickread:#0a5fd0!important}
+@F[data-theme=light][data-accent=pink]{--accent:#c72c74!important;--on:#fff!important}
+@F[data-theme=light][data-accent=teal]{--accent:#0b7787!important;--on:#fff!important}
+@F[data-theme=light][data-accent=white]{--accent:#1c1c1e!important;--accent2:#3a3a3c!important;--on:#fff!important;--mine:#2c2c2e!important;--minetext:#fff!important;--minemeta:rgba(255,255,255,.75)!important;--tickread:#9fd0ff!important}
+@F:not([data-theme=light])[data-accent=white] input[role=switch]:checked::after{background:#111113!important}
+@F[data-accent=white] .msg.me :is(a,.quote,.quote b,.lnk,.lnk b){color:inherit!important}
+@F:not([data-theme=light])[data-accent=white] .msg.me :is(.quote,.vs){background:rgba(0,0,0,.09)!important;color:#111113!important}
+@F:not([data-theme=light])[data-accent=white] .msg.me .vp :is(.vplay,.vt){color:#111113!important}
+@F:not([data-theme=light])[data-accent=white] .msg.me .wave i{background:rgba(0,0,0,.28)!important}
+@F:not([data-theme=light])[data-accent=white] .msg.me .wave i.on{background:#111113!important}
+@F[data-theme=light]{--bad:#c4241b!important}
+@F[data-theme=light] :is(.stat.good,.z14>em.gut){color:#0f7a34!important}
+@F[data-theme=light] .rot13,@F[data-theme=light] .rot13 :is(span,.ic),@F[data-theme=light] .dz>summary>span,@F[data-theme=light] .z14.rot{color:#c4241b!important}
+@media(max-width:350px){@F .navbar h1{font-size:1.5rem!important;overflow-wrap:anywhere!important;min-width:0!important}@F [data-page] .row{flex-wrap:nowrap!important}@F [data-page] .row>span{min-width:0!important;overflow-wrap:anywhere!important;hyphens:auto!important}@F #sethead h1{font-size:1.8rem!important;min-width:0!important;overflow-wrap:anywhere!important}@F #sethead #locknow{flex:none!important}}
+
+@media(max-width:350px){@F #pptools .ic{display:none!important}@F #pptools button{padding:0 10px!important}@F #pptools{gap:6px!important}}
+@F:not([data-theme=light])[data-accent=white] #chat .msg.me,@F:not([data-theme=light])[data-accent=white] .msg.me{color:#111113!important}
+@F:not([data-theme=light])[data-accent=white] .msg.me :is(small,.tick,.tick *,.once em){color:rgba(17,17,19,.72)!important;opacity:1!important}
+@F[data-theme=light][data-accent=green] form button.main{background:#0e7a34!important}
+@F:not([data-theme=light])[data-accent=white] .msg.me .tick.read,@F:not([data-theme=light])[data-accent=white] .msg.me .tick.read *{color:#0a5fd0!important}
+@media(max-width:350px){@F [data-page=main] button>span:has(>small[id^=sub]){flex-wrap:wrap!important;justify-content:flex-start!important}@F [data-page=main] button>span>small[id^=sub]:not(:empty){flex:0 0 100%!important;max-width:none!important;text-align:left!important;margin:2px 0 0!important;font-size:.9rem!important}}
+@F[data-theme=light]{--muted:#5c5c62!important}

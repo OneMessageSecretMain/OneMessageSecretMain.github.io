@@ -1,4 +1,4 @@
-# Nachweise für One Message Secret (Version 1.7)
+# Nachweise für One Message Secret (Version 1.9)
 
 Dieser Ordner belegt, was One Message Secret über seine Sicherheit sagt. Jede Aussage hat einen Test,
 den du selbst laufen lassen kannst. Die Tests stammen vom Entwickler; eine unabhängige Prüfung
@@ -20,6 +20,29 @@ und PIN gibt er Server B einen stündlich wechselnden Prüfwert mit, aus dem sic
 Umschläge abgeben und Lesen bekommen keinen Prüfwert, damit Server B Absender nicht gruppieren kann.
 Damit die App beim Abrufen nicht ständig fragen muss (Gratis-Grenzen), wartet Server B bis zu 8 Sekunden auf neue Post (länger bricht Supabase die Anfrage ab).
 Die App prüft bei jedem Start selbst, ob Server B ihre IP sieht, und warnt sonst dauerhaft.
+
+## Neu in Version 1.9: Ablenk-Passwort, Verifizierungs-Code, Rechner-Tarnung entfernt
+
+Version 1.8 wurde nie einzeln veröffentlicht, ihr Inhalt ist hier enthalten (`build_app18.py`, `build_app19.py`). Braucht **Server Version 1.4**, danach **1.5**. `vermittler.js` und `sw.js` sind unverändert.
+
+- **Ablenk-Passwort** (N62, N63): Ein zweites Passwort öffnet einen zweiten, echten Bereich mit eigener ID, eigenen Kontakten und eigenen Chats. Der Hauptbereich bleibt dabei verschlossen.
+  Im Gerätespeicher liegt bei **jedem** ein gleich aufgebautes und gleich großes Feld, auch ohne Ablenk-Passwort (dann Zufall), so sieht man nicht, ob es eins gibt (N63.1, N63.4).
+  Grenze: Das schützt vor jemandem, der die entsperrte App ansieht, nicht vor einer gründlichen Untersuchung. Die Chat-Datenbank des zweiten Bereichs, die Größe des Felds bei viel Benutzung
+  und die Netzwerk-Verbindung können Hinweise geben. „Alle Daten löschen“ und der Notfall-Code leeren beide Bereiche.
+- **Rechner-Tarnung entfernt** (N58.3, N62.3): Wer sie benutzt hat, kommt mit dem Passwort oder der bisherigen Rechnung weiter hinein und sieht einmal einen Hinweis.
+- **Verifizierungs-Code** (N53): 30 zufällige Ziffern, 24 Stunden gültig, einmal benutzbar, fünf Versuche. Der Code geht nie über die Server. Wer ihn eingibt, schickt nur eine Prüfsumme über den Schlüssel, den seine App sieht:
+  Hat jemand Schlüssel ausgetauscht, passt auch der richtige Code nicht (N53.7).
+- **Einmal ansehen** (N54): Fotos und jetzt auch Videos werden gelöscht, **bevor** sie gezeigt werden. Bis 1.7 ließ sich ein Einmal-Foto nach dem Neuladen noch einmal öffnen. Bildschirmfotos kann die App nicht verhindern.
+- **Gesperrte IDs** (N56, S14): Nach geprüfter Meldung kann der Betreiber eine ID sperren. Sie kann dann nichts mehr empfangen und keine neuen Kontakte bekommen, löschen geht weiter.
+  Grenze: Umschläge tragen keinen Absender. Das Senden sperrt deshalb nur die App, eine nachgebaute App könnte an bestehende Kontakte weiter senden.
+- **Veränderter Update-Schutz sperrt die App** (N59), geführte Einrichtung „Höchster Schutz“ (N57), alle Emojis, Foto zuschneiden, Aufnahme anhalten (N55), ungelesene Chats deutlicher (N60), Mindestalter 18, `kinderschutz.html`.
+- **Verschlüsselungs-Bibliotheken aktualisiert** (`omc19.sh`): noble post-quantum 0.8.1, hashes 2.5.1, ciphers 2.5.0, hash-wasm 4.13.0. Verfahren und Formate bleiben gleich, alte und neue Fassung rechnen dasselbe.
+
+## Neu in Server Version 1.4 und 1.5
+
+- **1.4** (`server_1_4.sql`): Tabelle `locked_ids`, Funktionen `id_sperren` und `id_entsperren` (nur von Hand im SQL Editor), Prüfung darauf in sieben vorhandenen Funktionen (S14).
+- **1.5** (`server_1_5.sql`): Die Datenbank nimmt nur noch Anfragen an, die über Server A und den Eingang kommen. Bis 1.4 konnte eine nachgebaute App Server A umgehen und die Datenbank direkt fragen (S15).
+  Schaltet sich nur ein, wenn vorher schon eine Nachricht nachweislich über den Eingang kam. `server_1_5_aus.sql` schaltet es im Notfall wieder ab.
 
 ## Neu in Version 1.7: Notfallschutz ohne Umwege, Chat-Schloss, Kontakte löschen, einheitliche Sprache
 
@@ -145,7 +168,12 @@ erklärt die App, warum sie nicht startet, statt mit einer Fehlermeldung abzubre
 | `pruefungen.sql`, `pruefen.sh` | 87 Prüfungen am Server-Code (S1 bis S13) |
 | `server_1_1.sql` | Update eines laufenden Servers von Version 1 auf 1.1 (ergibt genau `schema.sql`, nachgewiesen mit `kontrolle_echter_server.sql`) |
 | `server_1_2.sql` | Update eines laufenden Servers von Version 1.1 auf 1.2 (ergibt genau `schema.sql`) |
-| `server_1_3.sql` | Update eines laufenden Servers von Version 1.2 auf 1.3 (ergibt genau `schema.sql`) |
+| `server_1_3.sql` | Update eines laufenden Servers von Version 1.2 auf 1.3 |
+| `server_1_4.sql`, `server_1_5.sql` | Updates von 1.3 auf 1.4 und auf 1.5 (ergibt genau `schema.sql`) |
+| `server_1_5_aus.sql` | Notfall: schaltet die Eingangs-Sperre aus 1.5 wieder ab |
+| `nachweis-n62.py` | Umstieg von 1.7 auf 1.9 und Ablenk-Passwort: `python3 nachweis-n62.py . <index.html 1.7> ../index.html` |
+| `app18*`, `app19*`, `texte18.py`, `englisch18.json`, `englisch19.json`, `info18.json`, `emoji18.json`, `emojinamen18.json`, `symbol-96.png`, `symbol-180.png` | Quellcode der Versionen 1.8 und 1.9 |
+| `omc19.js`, `omc19.sh` | Verschlüsselungs-Bibliotheken als eine Datei und das Skript, das sie aus den npm-Paketen baut |
 | `vermittler.js` | Server A (Cloudflare Worker), ohne Geheimnisse |
 | `gateway.ts` | Server B, Eingang (Supabase Edge Function), ohne Geheimnisse |
 | `vermittler_nachweis.py` | 25 Prüfungen und Angriffe an Server A und B (V1 bis V7) |
@@ -157,7 +185,7 @@ erklärt die App, warum sie nicht startet, statt mit einer Fehlermeldung abzubre
 | `update_nachweis.py` | 13 Prüfungen am Update-Schutz (U1 bis U13) und seine bekannte Lücke (Austausch von `sw.js`) |
 | `bericht_*.md`, `bericht_server.txt`, `bericht_gleichzeitig.txt` | Ergebnisse des letzten Laufs |
 
-## Was der Server speichert (alle 21 Tabellen)
+## Was der Server speichert (alle 22 Tabellen)
 
 | Tabelle | Inhalt |
 |---|---|
@@ -165,6 +193,7 @@ erklärt die App, warum sie nicht startet, statt mit einer Fehlermeldung abzubre
 | `sessions` | Prüfsumme der Sitzung, Code, Ablaufzeit (höchstens 12 Stunden) |
 | `inbox` | Empfänger-Code, verschlüsselter Umschlag, Zeitpunkt; gelöscht nach dem Abholen oder nach 30 Tagen |
 | `inbox_total` | Eine Zahl: wie viele Bytes alle Umschläge zusammen belegen (für die Gesamtgrenze) |
+| `locked_ids` | Gesperrte IDs: Empfänger-Code, Zeitpunkt und Grund. Trägt nur der Betreiber von Hand ein, nach geprüfter Meldung |
 | `olm_ids`, `olm_otks`, `pq_keys` | Öffentliche Schlüssel zum Verschlüsseln an diesen Nutzer |
 | `pin_vault` | Nur bei PIN-Entsperren: Prüfsummen von PIN und Gerät, verschlüsseltes Geheimnis |
 | `helper_slots` | Nur bei Notfall-Kontakten: Zufallskennung, Code des Besitzers, Prüfsumme des Notfall-Codes, wie viele nötig sind, falsche Versuche. Nicht, wer der Kontakt ist |

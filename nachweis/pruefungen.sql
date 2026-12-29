@@ -41,9 +41,9 @@ select pg_temp.pruef('S1.1','Nutzer-Tabelle hat keine Telefonnummer, E-Mail, Nam
 select pg_temp.pruef('S1.2','Briefkasten speichert keinen Absender: nur Empfänger-Code, Umschlag, Zeitpunkt',
   (select array_agg(column_name::text order by column_name) from information_schema.columns where table_schema='public' and table_name='inbox')
   = array['box','created_at','env','id']);
-select pg_temp.pruef('S1.3','Server hat genau diese 21 Tabellen, keine versteckten (Liste in README.md erklärt)',
+select pg_temp.pruef('S1.3','Server hat genau diese 22 Tabellen, keine versteckten (Liste in README.md erklärt)',
   (select array_agg(tablename::text order by tablename) from pg_tables where schemaname='public')
-  = array['abuse_reports','bug_reports','claim_count','claim_log','deleted_ids','helper_fired','helper_slots','inbox','inbox_total','ip_salt','olm_ids','olm_otks','pin_vault','pq_keys','push_config','push_subs','put_count','rate_log','sessions','users','verify_links'],
+  = array['abuse_reports','bug_reports','claim_count','claim_log','deleted_ids','helper_fired','helper_slots','inbox','inbox_total','ip_salt','locked_ids','olm_ids','olm_otks','pin_vault','pq_keys','push_config','push_subs','put_count','rate_log','sessions','users','verify_links'],
   (select string_agg(tablename, ', ' order by tablename) from pg_tables where schemaname='public'));
 select pg_temp.pruef('S1.4','Keine Spalte für IP-Adressen außer dem Prüfwert im Zähler gegen Missbrauch (rate_log.ip_hash)',
   (select array_agg(table_name||'.'||column_name) from information_schema.columns where table_schema='public' and column_name ~* '(^ip$|_ip$|^ip_|addr)') = array['rate_log.ip_hash']);
@@ -437,6 +437,33 @@ select pg_temp.pruef('S13.9','Entfernte Notfall-Kontakte und gelöschte IDs hint
   public.nk_fire(lpad('e1',64,'a'), pg_temp.d('e1')) = 'unbekannt' and public.nk_fire(lpad('e2',64,'a'), pg_temp.d('e2')) = 'unbekannt' and exists (select 1 from public.users where id = lpad('d4',64,'0')));
 select pg_temp.pruef('S13.10','Die neuen Tabellen sind von außen nicht lesbar und nicht beschreibbar',
   not exists (select 1 from unnest(array['helper_slots','helper_fired']) t, unnest(array['SELECT','INSERT','UPDATE','DELETE']) r where has_table_privilege('anon', 'public.'||t, r)) and (select bool_and(relrowsecurity) from pg_class where oid in ('public.helper_slots'::regclass,'public.helper_fired'::regclass)));
+-- S14 Version 1.4: IDs sperren
+delete from public.rate_log;
+select public.register(lpad('f1',64,'0'), 'KEY-F1', 'TF1'); select public.register(lpad('f2',64,'0'), 'KEY-F2', 'TF2');
+create temp table x14(k text primary key, ok boolean);
+create function pg_temp.fehler(p_sql text) returns text language plpgsql as $$ begin execute p_sql; return 'ok'; exception when others then return sqlerrm; end $$;
+insert into public.push_subs(endpoint, user_id) values ('https://fcm.googleapis.com/f1', lpad('f1',64,'0'));
+insert into public.pq_keys(user_id, pk, sig) values (lpad('f1',64,'0'), 'PK', 'SIG'), (lpad('f2',64,'0'), 'PK', 'SIG');
+insert into x14 select 'vorher', pg_temp.fehler($$select public.touch(lpad('f1',64,'0'),'TF1',180)$$) = 'ok' and pg_temp.wirft('f1',2856) = 'ok' and public.get_key(lpad('f1',64,'0')) = 'KEY-F1' and public.pq_get(lpad('f1',64,'0')) is not null;
+select pg_temp.pruef('S14.1','Eine unbekannte ID lässt sich nicht sperren', public.id_sperren(lpad('99',64,'0'), 'x') like 'Diese ID gibt es nicht%' and not exists (select 1 from public.locked_ids));
+insert into x14 select 'sperren', public.id_sperren(lpad('f1',64,'0'), 'Grund') = 'gesperrt';
+select pg_temp.pruef('S14.2','Gesperrte ID: Anmeldung, Empfangen und Schlüssel für neue Kontakte gehen nicht mehr, vorher gingen sie, andere IDs sind nicht betroffen',
+  (select bool_and(ok) from x14) and pg_temp.fehler($$select public.touch(lpad('f1',64,'0'),'TF1',180)$$) = 'ID gesperrt' and pg_temp.wirft('f1',2856) <> 'ok' and public.get_key(lpad('f1',64,'0')) is null and public.pq_get(lpad('f1',64,'0')) is null
+  and not exists (select 1 from public.push_subs where user_id = lpad('f1',64,'0')) and pg_temp.fehler($$select public.touch(lpad('f2',64,'0'),'TF2',180)$$) = 'ok' and public.get_key(lpad('f2',64,'0')) = 'KEY-F2');
+select pg_temp.pruef('S14.3','Mit falschem Token erfährt niemand, ob eine ID gesperrt ist', pg_temp.fehler($$select public.touch(lpad('f1',64,'0'),'FALSCH',180)$$) = 'Anmeldung fehlgeschlagen');
+insert into x14 select 'auf', public.id_entsperren(lpad('f1',64,'0')) = 'entsperrt' and public.id_entsperren(lpad('f1',64,'0')) = 'war nicht gesperrt';
+select pg_temp.pruef('S14.4','Entsperren stellt alles wieder her', (select ok from x14 where k = 'auf') and pg_temp.fehler($$select public.touch(lpad('f1',64,'0'),'TF1',180)$$) = 'ok' and pg_temp.wirft('f1',2856) = 'ok' and public.get_key(lpad('f1',64,'0')) = 'KEY-F1');
+insert into x14 select 'nochmal', public.id_sperren(lpad('f1',64,'0'), 'Grund') = 'gesperrt'; select public.delete_account(lpad('f1',64,'0'), 'TF1');
+select pg_temp.pruef('S14.5','Eine gesperrte ID lässt sich vom Besitzer löschen, danach ist auch der Sperr-Eintrag weg', not exists (select 1 from public.users where id = lpad('f1',64,'0')) and not exists (select 1 from public.locked_ids) and exists (select 1 from public.deleted_ids where id = lpad('f1',64,'0')));
+select pg_temp.pruef('S14.6','Sperren kann von außen niemand, die Tabelle ist nicht lesbar', not exists (select 1 from unnest(array['anon','authenticated']) r where has_function_privilege(r,'public.id_sperren(text,text)','EXECUTE') or has_function_privilege(r,'public.id_entsperren(text)','EXECUTE') or has_table_privilege(r,'public.locked_ids','SELECT')) and (select relrowsecurity from pg_class where oid = 'public.locked_ids'::regclass));
+-- S15 Version 1.5: Nur noch über Server A und den Eingang
+select pg_temp.kopf('{}'); insert into x14 select 'ohne', pg_temp.fehler('select public.nur_eingang()') = 'Kein Zugriff';
+select pg_temp.kopf('{"x-om-gw":"falsch-falsch-falsch-falsch-falsch-falsch"}'); insert into x14 select 'falsch', pg_temp.fehler('select public.nur_eingang()') = 'Kein Zugriff';
+select pg_temp.kopf('{"x-om-gw":"gw-geheimnis-0123456789abcdef0123456789abcdef"}'); insert into x14 select 'richtig', pg_temp.fehler('select public.nur_eingang()') = 'ok';
+grant execute on function pg_temp.fehler(text) to service_role; select pg_temp.kopf('{}'); set local role service_role; select pg_temp.fehler('select public.nur_eingang()') as dienst \gset
+reset role;
+select pg_temp.pruef('S15.1','Ohne das Geheimnis des Eingangs oder mit einem falschen lehnt die Datenbank jede Anfrage ab, mit dem richtigen nicht', (select bool_and(ok) from x14 where k in ('ohne','falsch','richtig')), (select string_agg(k||ok,',') from x14));
+select pg_temp.pruef('S15.2','Der Dienst für Benachrichtigungen (service_role) wird nicht ausgesperrt', :'dienst' = 'ok', :'dienst');
 select pg_temp.kopf('{}');
 ------------------------------------------------------------------
 \o

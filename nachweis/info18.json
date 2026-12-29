@@ -1,0 +1,21 @@
+{
+"Höchster Schutz": "Stellt die strengsten Schutzfunktionen auf einmal ein. Beim Ausschalten gelten wieder deine vorherigen Einstellungen.",
+"Automatisch sperren": "Sperrt die App, sobald du sie verlässt oder das Display ausgeht.",
+"Sperren bei Inaktivität": "Sperrt die App, wenn sie geöffnet ist, aber eine Zeit lang nicht benutzt wird.",
+"Gesperrte Chats": "Einzelne Chats, die zusätzlich mit einer PIN geschützt sind.",
+"Unbekannte blockieren": "Nur deine Kontakte erreichen dich. Anfragen von anderen kommen nicht an.",
+"Nachrichten verdecken": "Texte sind unscharf, bis du sie gedrückt hältst.",
+"In der App-Übersicht verstecken": "Verdeckt die Vorschau der App, wenn du zwischen Apps wechselst.",
+"Warnung bei neuem Gerät": "Meldet dir, wenn deine ID auf einem anderen Gerät angemeldet wird.",
+"Selbstlöschen als Standard": "Nachrichten werden nach dieser Zeit auf beiden Geräten gelöscht. Gilt für Chats ohne eigene Einstellung.",
+"Verlauf automatisch löschen": "Löscht ältere Nachrichten auf diesem Gerät. Bei deinen Kontakten bleiben sie erhalten.",
+"Senden-Knopf bei Enter": "Die Enter-Taste sendet die Nachricht, statt eine neue Zeile zu beginnen.",
+"Ohne Wortvorschläge": "Schaltet Autokorrektur und Vorschläge der Tastatur beim Schreiben aus.",
+"Stimme verstellen": "Verändert deine Stimme in Sprachnachrichten, bevor sie gesendet werden.",
+"Tarn-Nachrichten": "Sendet leere, verschlüsselte Nachrichten. Der Server kann sie nicht von echten unterscheiden.",
+"Zufällig verzögern": "Sendet 0,3 bis 3 Sekunden später. Der genaue Zeitpunkt bleibt verborgen.",
+"Erneut verifizieren lassen": "Erinnert dich nach dieser Zeit, einen Kontakt neu zu verifizieren. Schreiben bleibt möglich.",
+"Prüf-Links gültig für": "Ein Prüf-Link verifiziert euch gegenseitig und funktioniert einmal. Danach oder nach dieser Zeit ist er ungültig.",
+"ID bei Inaktivität löschen": "Wird die App so lange nicht geöffnet, löscht der Server deine ID. Danach kann dir niemand mehr schreiben.",
+"„Schreibt gerade“": "Zeigt an, wenn gerade geschrieben wird. Funktioniert nur, wenn ihr es beide einschaltet. Der Server sieht dabei, dass etwas passiert, aber nicht was."
+}
